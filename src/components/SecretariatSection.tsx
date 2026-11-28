@@ -21,7 +21,6 @@ import {
   EXECUTIVE_DEPARTMENTS,
   FILE_LETTERS,
   PDF_AMBIGUITIES_FOR_REVIEW,
-  getMemberBySquare,
   getMembersBySquare,
   getMembersByDepartment,
   isLightSquare,
