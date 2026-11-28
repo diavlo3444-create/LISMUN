@@ -191,6 +191,30 @@ export const DEPARTMENT_ZONES: readonly DepartmentZoneBounds[] = [
   },
 ];
 
+const placementCounts = new Map<string, number>();
+
+/**
+ * Place every role on its orthodox chess starting squares.
+ * Gold is the lower/white side; navy is the upper/black side.
+ * When LISMUN has more people than a standard set, same-role members share
+ * their role's starting squares and are visually fanned out within that square.
+ */
+function getStartingSquare(pieceType: ChessPieceType, side: ChessSide, index: number): [number, number] {
+  const backRank = side === 'navy' ? 0 : 7;
+  const pawnRank = side === 'navy' ? 1 : 6;
+  const files: Record<ChessPieceType, number[]> = {
+    rook: [0, 7],
+    knight: [1, 6],
+    bishop: [2, 5],
+    queen: [3],
+    king: [4],
+    pawn: [0, 1, 2, 3, 4, 5, 6, 7],
+  };
+  const slots = files[pieceType];
+  const file = slots[index % slots.length];
+  return [pieceType === 'pawn' ? pawnRank : backRank, file];
+}
+
 function entry(
   id: string,
   fullName: string,
@@ -200,10 +224,14 @@ function entry(
   hierarchicalLevel: string,
   pieceType: ChessPieceType,
   side: ChessSide,
-  boardRow: number,
-  boardCol: number,
+  _boardRow: number,
+  _boardCol: number,
   ambiguityNote?: string
 ): ExecutiveBoardMember {
+  const placementKey = `${side}:${pieceType}`;
+  const placementIndex = placementCounts.get(placementKey) ?? 0;
+  placementCounts.set(placementKey, placementIndex + 1);
+  const [boardRow, boardCol] = getStartingSquare(pieceType, side, placementIndex);
   return {
     id,
     fullName,
@@ -224,15 +252,12 @@ function entry(
  * Source of truth: /public/assets/aistudio/LISMUN_Organizational_Tree_986a56ef.pdf (Page 1)
  *
  * ONE single 8x8 chessboard (64 squares) representing all 46 unique individuals:
- * - Upper-Central Apex (Rank 8 / Row 0, B8..G8): Top Secretariat (SG, DSG, USG, Senior Advisors)
- * - Upper Directorate Tier (Ranks 7–6 / Rows 1–2): Logistics, Security, Ceremonies, DCC, IT
- * - Middle Directorate Tier (Ranks 5–4 / Rows 3–4): Marketing, Volunteers, Design
- * - Open Meridian Corridor (Rank 3 / Row 5)
- * - Lower Directorate Tier (Ranks 2–1 / Rows 6–7): HR, Media, Press, PR
+ * - Orthodox starting formation: navy pieces on ranks 8–7, gold pieces on ranks 1–2.
+ * - All 46 individuals are retained; members sharing a role share its standard starting squares.
+ * - Each member's square is determined by their chess hierarchy role and side.
  *
  * Special IT Co-Head Override:
- * - Ahmed Magdi -> Rook (IT Co-Head)
- * - Mohammed magdi -> Rook (IT Co-Head)
+ * - Ahmed Magdi and Mohammed Magdi remain Rooks (IT Co-Heads).
  */
 export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   // =========================================================================
