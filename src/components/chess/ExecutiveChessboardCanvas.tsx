@@ -277,8 +277,24 @@ export const ExecutiveChessboardCanvas: React.FC<
     const hitMeshes: THREE.Mesh[] = [];
     const rigById = new Map<string, PieceRig>();
 
+    const squareOccupancy = new Map<string, number>();
+
     for (const member of EXECUTIVE_BOARD_MEMBERS) {
       const built = kit.buildMemberPiece(member);
+      const squareKey = `${member.boardRow}:${member.boardCol}`;
+      const stackIndex = squareOccupancy.get(squareKey) ?? 0;
+      squareOccupancy.set(squareKey, stackIndex + 1);
+
+      // Fan same-role members out within their shared orthodox starting square.
+      // This keeps every person visible and individually selectable.
+      const stackColumns = 3;
+      const stackRows = Math.ceil((stackIndex + 1) / stackColumns);
+      const stackColumn = stackIndex % stackColumns;
+      const stackRow = Math.floor(stackIndex / stackColumns);
+      const stackSize = 0.19;
+      built.group.position.x += (stackColumn - 1) * stackSize;
+      built.group.position.z += (stackRow - (stackRows - 1) / 2) * stackSize;
+
       scene.add(built.group);
       const rig: PieceRig = {
         member,
