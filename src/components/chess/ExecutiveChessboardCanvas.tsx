@@ -4,7 +4,10 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ZoomIn, ZoomOut, RotateCcw, Maximize2 } from 'lucide-react';
 import {
+  BOARD_STARTING_SQUARES,
   EXECUTIVE_BOARD_MEMBERS,
+  getSquareDisplayMembers,
+  type BoardStartingSquare,
   type ChessPieceType,
   type ExecutiveBoardMember,
 } from '../../data/executiveBoardData';
@@ -17,9 +20,13 @@ import {
 
 interface ExecutiveChessboardCanvasProps {
   selectedMemberId: string | null;
+  selectedSquareNotation?: string | null;
   highlightedPieceType: ChessPieceType | null;
   activeDepartment?: string | null;
-  onSelectMember: (member: ExecutiveBoardMember | null) => void;
+  onSelectMember: (
+    member: ExecutiveBoardMember | null,
+    squareNotation?: string | null
+  ) => void;
   onResetView?: () => void;
   onFallbackRequested?: () => void;
 }
@@ -78,6 +85,7 @@ export const ExecutiveChessboardCanvas: React.FC<
   ExecutiveChessboardCanvasProps
 > = ({
   selectedMemberId,
+  selectedSquareNotation = null,
   highlightedPieceType,
   activeDepartment = null,
   onSelectMember,
@@ -89,6 +97,8 @@ export const ExecutiveChessboardCanvas: React.FC<
 
   const selectedIdRef = useRef<string | null>(selectedMemberId);
   selectedIdRef.current = selectedMemberId;
+  const selectedSquareRef = useRef<string | null>(selectedSquareNotation);
+  selectedSquareRef.current = selectedSquareNotation;
   const highlightedTypeRef = useRef<ChessPieceType | null>(highlightedPieceType);
   highlightedTypeRef.current = highlightedPieceType;
   const activeDeptRef = useRef<string | null>(
@@ -101,13 +111,16 @@ export const ExecutiveChessboardCanvas: React.FC<
   const onFallbackRef = useRef(onFallbackRequested);
   onFallbackRef.current = onFallbackRequested;
 
-  const [hoveredMember, setHoveredMember] =
-    useState<ExecutiveBoardMember | null>(null);
+  const [hoveredSquareInfo, setHoveredSquareInfo] = useState<{
+    square: BoardStartingSquare;
+    members: ExecutiveBoardMember[];
+    isSharedCourtMirror: boolean;
+  } | null>(null);
   const [contextLost, setContextLost] = useState(false);
 
   const cameraActionsRef = useRef<{
     zoomBy: (factor: number) => void;
-    focusMember: (member: ExecutiveBoardMember | null) => void;
+    focusSquare: (square: BoardStartingSquare | null) => void;
     focusOverview: () => void;
     requestTick: () => void;
   } | null>(null);
@@ -263,7 +276,9 @@ export const ExecutiveChessboardCanvas: React.FC<
     scene.add(boardStructure);
 
     interface PieceRig {
-      member: ExecutiveBoardMember;
+      square: BoardStartingSquare;
+      members: ExecutiveBoardMember[];
+      isSharedCourtMirror: boolean;
       group: THREE.Group;
       hitMesh: THREE.Mesh;
       haloRing: THREE.Mesh;
@@ -275,31 +290,29 @@ export const ExecutiveChessboardCanvas: React.FC<
 
     const pieceRigs: PieceRig[] = [];
     const hitMeshes: THREE.Mesh[] = [];
-    const rigById = new Map<string, PieceRig>();
+    const rigBySquare = new Map<string, PieceRig>();
 
-    const membersBySquare = new Map<string, ExecutiveBoardMember[]>();
-    for (const member of EXECUTIVE_BOARD_MEMBERS) {
-      const squareKey = `${member.boardRow}:${member.boardCol}`;
-      const group = membersBySquare.get(squareKey) ?? [];
-      group.push(member);
-      membersBySquare.set(squareKey, group);
-    }
-
-    // One physical chess piece per occupied square; all assigned members
-    // remain accessible through the square's selection panel.
-    for (const members of membersBySquare.values()) {
-      const member = members[0];
-      const built = kit.buildMemberPiece(member);
+    // Build all 32 starting pieces (16 Black/Navy at top + 16 White/Gold at bottom).
+    // All members assigned to each square remain accessible through the selection panel.
+    for (const square of BOARD_STARTING_SQUARES) {
+      const { members, isSharedCourtMirror } = getSquareDisplayMembers(
+        square.boardRow,
+        square.boardCol
+      );
+      const primaryMember = members[0];
+      const built = kit.buildStartingPiece(square, primaryMember?.id ?? square.squareNotation);
       scene.add(built.group);
       const rig: PieceRig = {
-        member,
+        square,
+        members,
+        isSharedCourtMirror,
         ...built,
         currentLift: 0,
         currentHaloOpacity: 0,
       };
       pieceRigs.push(rig);
       hitMeshes.push(built.hitMesh);
-      for (const groupedMember of members) rigById.set(groupedMember.id, rig);
+      rigBySquare.set(square.squareNotation, rig);
     }
 
     if (!isSoftwareGl) {
@@ -309,7 +322,7 @@ export const ExecutiveChessboardCanvas: React.FC<
     // Camera transition state
     let cameraAnimating = false;
     let isUpdatingControls = false;
-    let hoveredId: string | null = null;
+    let hoveredSquare: string | null = null;
     let frameId = 0;
     let renderBusy = false;
     let renderDirty = false;
@@ -407,6 +420,7 @@ export const ExecutiveChessboardCanvas: React.FC<
       }
 
       const activeSelectedId = selectedIdRef.current;
+      const activeSelectedSq = selectedSquareRef.current;
       const activeLegendType = highlightedTypeRef.current;
       const activeDept = activeDeptRef.current;
 
@@ -428,15 +442,19 @@ export const ExecutiveChessboardCanvas: React.FC<
       }
 
       for (const rig of pieceRigs) {
-        const isSelected = rig.member.id === activeSelectedId;
-        const isHovered = rig.member.id === hoveredId;
+        const isSelected = activeSelectedSq
+          ? rig.square.squareNotation === activeSelectedSq
+          : !rig.isSharedCourtMirror &&
+            rig.members.some((m) => m.id === activeSelectedId);
+        const isHovered = rig.square.squareNotation === hoveredSquare;
         const isLegendMatch =
           activeLegendType !== null &&
-          rig.member.pieceType === activeLegendType;
+          rig.square.pieceType === activeLegendType;
         const isDeptMatch =
           activeDept !== null &&
-          (rig.member.departments.includes(activeDept) ||
-            rig.member.department === activeDept);
+          rig.members.some(
+            (m) => m.departments.includes(activeDept) || m.department === activeDept
+          );
 
         const targetLift = isSelected
           ? 0.2
@@ -535,27 +553,27 @@ export const ExecutiveChessboardCanvas: React.FC<
       requestRender();
     }
 
-    function focusMemberCamera(member: ExecutiveBoardMember | null) {
-      if (!member) {
+    function focusSquareCamera(square: BoardStartingSquare | null) {
+      if (!square) {
         focusOverviewCamera();
         return;
       }
-      const { x, z } = getSquareWorldXZ(member.boardRow, member.boardCol);
+      const { x, z } = getSquareWorldXZ(square.boardRow, square.boardCol);
       const y = getSquareSurfaceY();
 
       const framing =
-        member.pieceType === 'king'
+        square.pieceType === 'king'
           ? { lookY: 0.88, camY: 2.88, zDist: 3.65, xDist: 1.9 }
-          : member.pieceType === 'queen'
+          : square.pieceType === 'queen'
             ? { lookY: 0.78, camY: 2.68, zDist: 3.4, xDist: 1.75 }
-            : member.pieceType === 'pawn'
+            : square.pieceType === 'pawn'
               ? { lookY: 0.48, camY: 2.15, zDist: 2.85, xDist: 1.45 }
               : { lookY: 0.66, camY: 2.48, zDist: 3.15, xDist: 1.65 };
 
       _targetLookAt.set(x, y + framing.lookY, z);
 
       const zOffset =
-        member.side === 'gold' ? framing.zDist : framing.zDist + 0.15;
+        square.side === 'gold' ? framing.zDist : framing.zDist + 0.15;
       const xOffset = x >= 0 ? -framing.xDist : framing.xDist;
       _targetCamPos.set(x + xOffset, y + framing.camY, z + zOffset);
       if (containerEl) containerEl.dataset.cameraMode = 'member';
@@ -580,7 +598,7 @@ export const ExecutiveChessboardCanvas: React.FC<
         isUpdatingControls = false;
         requestRender();
       },
-      focusMember: focusMemberCamera,
+      focusSquare: focusSquareCamera,
       focusOverview: focusOverviewCamera,
       requestTick: requestRender,
     };
@@ -621,11 +639,11 @@ export const ExecutiveChessboardCanvas: React.FC<
       _raycaster.setFromCamera(_pointer, camera);
       const hits = _raycaster.intersectObjects(hitMeshes, false);
       if (hits.length > 0) {
-        const hitId = hits[0].object.userData.memberId as string | undefined;
-        const rig = hitId ? rigById.get(hitId) : undefined;
+        const hitSq = hits[0].object.userData.squareNotation as string | undefined;
+        const rig = hitSq ? rigBySquare.get(hitSq) : undefined;
         if (rig) {
-          onSelectRef.current(rig.member);
-          focusMemberCamera(rig.member);
+          onSelectRef.current(rig.members[0] ?? null, rig.square.squareNotation);
+          focusSquareCamera(rig.square);
           return;
         }
       }
@@ -641,23 +659,31 @@ export const ExecutiveChessboardCanvas: React.FC<
       const hits = _raycaster.intersectObjects(hitMeshes, false);
       const nextHover =
         hits.length > 0
-          ? ((hits[0].object.userData.memberId as string | undefined) ?? null)
+          ? ((hits[0].object.userData.squareNotation as string | undefined) ?? null)
           : null;
 
-      if (nextHover !== hoveredId) {
-        hoveredId = nextHover;
-        renderer.domElement.style.cursor = hoveredId ? 'pointer' : 'grab';
-        const rig = hoveredId ? rigById.get(hoveredId) : undefined;
-        setHoveredMember(rig ? rig.member : null);
+      if (nextHover !== hoveredSquare) {
+        hoveredSquare = nextHover;
+        renderer.domElement.style.cursor = hoveredSquare ? 'pointer' : 'grab';
+        const rig = hoveredSquare ? rigBySquare.get(hoveredSquare) : undefined;
+        setHoveredSquareInfo(
+          rig
+            ? {
+                square: rig.square,
+                members: rig.members,
+                isSharedCourtMirror: rig.isSharedCourtMirror,
+              }
+            : null
+        );
         requestRender();
       }
     };
 
     const handlePointerLeave = () => {
-      if (hoveredId !== null) {
-        hoveredId = null;
+      if (hoveredSquare !== null) {
+        hoveredSquare = null;
         renderer.domElement.style.cursor = 'grab';
-        setHoveredMember(null);
+        setHoveredSquareInfo(null);
         requestRender();
       }
     };
@@ -736,18 +762,31 @@ export const ExecutiveChessboardCanvas: React.FC<
     };
   }, []);
 
-  // Sync external member selection with 3D camera
+  // Sync external member/square selection with 3D camera
   useEffect(() => {
     const actions = cameraActionsRef.current;
     if (!actions) return;
+    if (selectedSquareNotation) {
+      const sq =
+        BOARD_STARTING_SQUARES.find(
+          (item) => item.squareNotation === selectedSquareNotation
+        ) ?? null;
+      actions.focusSquare(sq);
+      return;
+    }
     if (selectedMemberId !== null) {
       const member =
         EXECUTIVE_BOARD_MEMBERS.find((m) => m.id === selectedMemberId) ?? null;
-      actions.focusMember(member);
+      const sq = member
+        ? BOARD_STARTING_SQUARES.find(
+            (item) => item.squareNotation === member.squareNotation
+          ) ?? null
+        : null;
+      actions.focusSquare(sq);
     } else {
       actions.focusOverview();
     }
-  }, [selectedMemberId]);
+  }, [selectedMemberId, selectedSquareNotation]);
 
   useEffect(() => {
     cameraActionsRef.current?.requestTick();
@@ -758,6 +797,7 @@ export const ExecutiveChessboardCanvas: React.FC<
       ref={containerRef}
       data-testid="executive-chessboard-stage"
       data-selected-member={selectedMemberId ?? ''}
+      data-selected-square={selectedSquareNotation ?? ''}
       data-active-department={activeDepartment ?? 'ALL'}
       className="relative h-[460px] w-full overflow-hidden border border-[#B89A62]/35 bg-[#030914] sm:h-[540px] lg:h-[600px]"
     >
@@ -765,7 +805,7 @@ export const ExecutiveChessboardCanvas: React.FC<
       <div
         ref={mountRef}
         className="h-full w-full"
-        aria-label="Interactive 3D Executive Board Chessboard. Single 8 by 8 chessboard housing all 46 Executive Board members. Drag to orbit, scroll to zoom, and click any chess piece to inspect the Executive Board member."
+        aria-label="Interactive 3D Executive Board Chessboard. Standard 8 by 8 chessboard with all 32 starting pieces housing all 46 Executive Board members. Drag to orbit, scroll to zoom, and click any chess piece to inspect its assigned members."
       />
 
       {contextLost && (
@@ -787,16 +827,25 @@ export const ExecutiveChessboardCanvas: React.FC<
       )}
 
       {/* Subtle hover readout bar */}
-      {hoveredMember && (
+      {hoveredSquareInfo && hoveredSquareInfo.members.length > 0 && (
         <div className="pointer-events-none absolute top-3 left-3 z-10 max-w-[85%] border border-[#B89A62]/45 bg-[#040D1B]/95 px-3.5 py-2">
           <p className="font-mono text-[10px] tracking-[0.14em] text-[#83B5ED] uppercase">
-            {hoveredMember.department} · Square {hoveredMember.squareNotation}
+            Square {hoveredSquareInfo.square.squareNotation} ·{' '}
+            {hoveredSquareInfo.members.length > 1
+              ? `${hoveredSquareInfo.members.length} Assigned Members`
+              : hoveredSquareInfo.members[0].department}
           </p>
           <p className="mt-0.5 truncate font-display text-lg font-medium text-[#E8E1D2]">
-            {hoveredMember.fullName}
+            {hoveredSquareInfo.members.length > 1
+              ? hoveredSquareInfo.members.map((m) => m.fullName).join(', ')
+              : hoveredSquareInfo.members[0].fullName}
           </p>
           <p className="truncate font-sans text-[11px] text-[#D5BD8B]">
-            {hoveredMember.officialPosition}
+            {hoveredSquareInfo.members.length > 1
+              ? `Click piece to inspect all ${hoveredSquareInfo.members.length} members`
+              : hoveredSquareInfo.isSharedCourtMirror
+                ? `${hoveredSquareInfo.members[0].officialPosition} · Paired with D1 Queen Court`
+                : hoveredSquareInfo.members[0].officialPosition}
           </p>
         </div>
       )}

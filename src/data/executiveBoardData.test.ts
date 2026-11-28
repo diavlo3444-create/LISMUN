@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import {
   BOARD_COLS,
   BOARD_ROWS,
+  BOARD_STARTING_SQUARES,
   CHESS_PIECE_LEGEND,
   EXECUTIVE_BOARD_MEMBERS,
   EXECUTIVE_DEPARTMENTS,
   PDF_AMBIGUITIES_FOR_REVIEW,
   getHierarchyCounts,
-  getMemberBySquare,
   getMembersByDepartment,
+  getMembersBySquare,
+  getSquareDisplayMembers,
   isLightSquare,
   toSquareNotation,
 } from './executiveBoardData';
@@ -29,12 +31,72 @@ test('Single 8x8 chessboard has 64 alternating squares with H1 bottom-right ligh
   assert.equal(isLightSquare(0, 7), false, 'Top-right square H8 must be dark');
 });
 
-test('All 46 unique PDF individuals appear exactly once on the single 8x8 board with zero collisions', () => {
+test('All 32 orthodox starting squares are defined cleanly with 8 black pawns and 8 white pawns', () => {
+  assert.equal(BOARD_STARTING_SQUARES.length, 32);
+
+  const squareMap = new Map(
+    BOARD_STARTING_SQUARES.map((sq) => [sq.squareNotation, sq])
+  );
+  assert.equal(squareMap.size, 32);
+
+  // Black back rank (Rank 8)
+  assert.equal(squareMap.get('A8')?.pieceType, 'rook');
+  assert.equal(squareMap.get('B8')?.pieceType, 'knight');
+  assert.equal(squareMap.get('C8')?.pieceType, 'bishop');
+  assert.equal(squareMap.get('D8')?.pieceType, 'queen');
+  assert.equal(squareMap.get('E8')?.pieceType, 'king');
+  assert.equal(squareMap.get('F8')?.pieceType, 'bishop');
+  assert.equal(squareMap.get('G8')?.pieceType, 'knight');
+  assert.equal(squareMap.get('H8')?.pieceType, 'rook');
+
+  // White back rank (Rank 1)
+  assert.equal(squareMap.get('A1')?.pieceType, 'rook');
+  assert.equal(squareMap.get('B1')?.pieceType, 'knight');
+  assert.equal(squareMap.get('C1')?.pieceType, 'bishop');
+  assert.equal(squareMap.get('D1')?.pieceType, 'queen');
+  assert.equal(squareMap.get('E1')?.pieceType, 'king');
+  assert.equal(squareMap.get('F1')?.pieceType, 'bishop');
+  assert.equal(squareMap.get('G1')?.pieceType, 'knight');
+  assert.equal(squareMap.get('H1')?.pieceType, 'rook');
+
+  for (const file of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']) {
+    const blackPawn = squareMap.get(`${file}7`);
+    assert.equal(blackPawn?.pieceType, 'pawn');
+    assert.equal(blackPawn?.side, 'navy');
+    assert.equal(
+      getMembersBySquare(blackPawn!.boardRow, blackPawn!.boardCol).length,
+      1,
+      `Black pawn ${file}7 must have an assigned member`
+    );
+
+    const whitePawn = squareMap.get(`${file}2`);
+    assert.equal(whitePawn?.pieceType, 'pawn');
+    assert.equal(whitePawn?.side, 'gold');
+    assert.equal(
+      getMembersBySquare(whitePawn!.boardRow, whitePawn!.boardCol).length,
+      1,
+      `White pawn ${file}2 must have an assigned member`
+    );
+  }
+
+  // Every one of the 32 starting squares resolves to at least 1 display member
+  for (const sq of BOARD_STARTING_SQUARES) {
+    const resolved = getSquareDisplayMembers(sq.boardRow, sq.boardCol);
+    assert.ok(
+      resolved.members.length >= 1,
+      `Starting square ${sq.squareNotation} must resolve to at least 1 member`
+    );
+  }
+});
+
+test('All 46 unique PDF individuals appear exactly once on valid starting squares', () => {
   assert.equal(EXECUTIVE_BOARD_MEMBERS.length, 46);
 
   const ids = new Set<string>();
-  const coords = new Set<string>();
   const normalizedNames = new Set<string>();
+  const validCoords = new Set(
+    BOARD_STARTING_SQUARES.map((sq) => `${sq.boardRow}:${sq.boardCol}`)
+  );
 
   for (const m of EXECUTIVE_BOARD_MEMBERS) {
     assert.ok(!ids.has(m.id), `Duplicate id: ${m.id}`);
@@ -48,42 +110,50 @@ test('All 46 unique PDF individuals appear exactly once on the single 8x8 board 
     assert.ok(m.boardCol >= 0 && m.boardCol < 8, `Col out of bounds for ${m.fullName}`);
 
     const key = `${m.boardRow}:${m.boardCol}`;
-    assert.ok(!coords.has(key), `Square collision at ${key} (${m.fullName})`);
-    coords.add(key);
+    assert.ok(validCoords.has(key), `${m.fullName} placed on non-starting square ${m.squareNotation}`);
 
-    assert.equal(getMemberBySquare(m.boardRow, m.boardCol)?.id, m.id);
+    const assigned = getMembersBySquare(m.boardRow, m.boardCol);
+    assert.ok(assigned.some((p) => p.id === m.id));
   }
 });
 
-test('Top Secretariat sits at Rank 8 apex, IT Co-Heads are Rooks, and hierarchy matches PDF', () => {
+test('Piece hierarchy matches rules, IT Co-Heads remain Rooks, and all 16 pawns are filled', () => {
   const counts = getHierarchyCounts();
   assert.deepEqual(counts, {
     king: 2,
     queen: 1,
     rook: 5,
-    bishop: 19,
-    knight: 14,
-    pawn: 5,
+    bishop: 11,
+    knight: 11,
+    pawn: 16,
   });
 
   const legendTotal = CHESS_PIECE_LEGEND.reduce((acc, item) => acc + item.count, 0);
   assert.equal(legendTotal, 46);
 
-  // Top Secretariat positioned at upper-central Rank 8 (row 0)
-  const secretaries = getMembersByDepartment('SECRETARIES');
-  assert.equal(secretaries.length, 6);
-  for (const s of secretaries) {
-    assert.equal(s.boardRow, 0, `${s.fullName} must sit on upper Rank 8`);
-    assert.ok(s.boardCol >= 1 && s.boardCol <= 6, `${s.fullName} must sit centrally`);
+  // Kings are SG
+  const kings = EXECUTIVE_BOARD_MEMBERS.filter((m) => m.pieceType === 'king');
+  assert.equal(kings.length, 2);
+  for (const k of kings) {
+    assert.equal(k.officialPosition, 'SG');
+    assert.equal(k.boardCol, 4);
   }
 
-  // Special chess-piece assignment override for IT Co-Heads
+  // Queen is DSG
+  const queens = EXECUTIVE_BOARD_MEMBERS.filter((m) => m.pieceType === 'queen');
+  assert.equal(queens.length, 1);
+  assert.equal(queens[0]?.officialPosition, 'DSG');
+  assert.equal(queens[0]?.squareNotation, 'D1');
+
+  // Special chess-piece assignment override for IT Co-Heads (must remain Rooks on H1 & H8)
   const ahmedMagdi = EXECUTIVE_BOARD_MEMBERS.find((m) => m.fullName === 'Ahmed Magdi');
   const mohammedMagdi = EXECUTIVE_BOARD_MEMBERS.find((m) => m.fullName === 'Mohammed magdi');
   assert.equal(ahmedMagdi?.pieceType, 'rook');
+  assert.equal(ahmedMagdi?.squareNotation, 'H1');
   assert.equal(ahmedMagdi?.officialPosition, 'Co head');
   assert.equal(ahmedMagdi?.department, 'IT');
   assert.equal(mohammedMagdi?.pieceType, 'rook');
+  assert.equal(mohammedMagdi?.squareNotation, 'H8');
   assert.equal(mohammedMagdi?.officialPosition, 'Co head');
   assert.equal(mohammedMagdi?.department, 'IT');
 

@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import {
   BOARD_COLS,
   BOARD_ROWS,
-  DEPARTMENT_ZONES,
+  EXECUTIVE_DEPARTMENTS,
   FILE_LETTERS,
+  getMembersByDepartment,
   isLightSquare,
+  type BoardStartingSquare,
   type ChessPieceType,
   type ChessSide,
   type ExecutiveBoardMember,
@@ -326,6 +328,16 @@ function buildKingCrossGeometry(): THREE.ExtrudeGeometry {
 }
 
 export interface ChessPieceKit {
+  buildStartingPiece: (
+    square: BoardStartingSquare,
+    primaryMemberId: string
+  ) => {
+    group: THREE.Group;
+    hitMesh: THREE.Mesh;
+    haloRing: THREE.Mesh;
+    pieceRoot: THREE.Group;
+    baseY: number;
+  };
   buildMemberPiece: (member: ExecutiveBoardMember) => {
     group: THREE.Group;
     hitMesh: THREE.Mesh;
@@ -636,6 +648,7 @@ export function createChessPieceKit(
   const knightManeGeo = trackGeo(buildKnightManeCrestGeometry());
   const knightCollarGeo = trackGeo(new THREE.TorusGeometry(0.20, 0.022, 10, 26));
   knightCollarGeo.rotateX(Math.PI / 2);
+  const knightEyeGeo = trackGeo(new THREE.SphereGeometry(0.022, 10, 8));
 
   // ── 6. PAWN (0.72u Compact Tapered Body + Simple Spherical Head) ──
   const pawnBodyGeo = trackGeo(
@@ -791,9 +804,8 @@ export function createChessPieceKit(
       headGroup.add(mane);
 
       // Small inset eyes make the horse profile readable at board scale.
-      const eyeGeo = new THREE.SphereGeometry(0.022, 10, 8);
       for (const sideSign of [-1, 1]) {
-        const eye = new THREE.Mesh(eyeGeo, feltBaseMat);
+        const eye = new THREE.Mesh(knightEyeGeo, feltBaseMat);
         eye.position.set(0.145, 0.685, sideSign * 0.091);
         headGroup.add(eye);
       }
@@ -818,9 +830,12 @@ export function createChessPieceKit(
     return pieceGroup;
   }
 
-  function buildMemberPiece(member: ExecutiveBoardMember) {
+  function buildStartingPiece(
+    square: BoardStartingSquare,
+    primaryMemberId: string
+  ) {
     const group = new THREE.Group();
-    const { x, z } = getSquareWorldXZ(member.boardRow, member.boardCol);
+    const { x, z } = getSquareWorldXZ(square.boardRow, square.boardCol);
     const baseY = getSquareSurfaceY();
     group.position.set(x, baseY, z);
 
@@ -841,16 +856,30 @@ export function createChessPieceKit(
     haloRing.position.y = 0.011;
     group.add(haloRing);
 
-    const pieceRoot = assembleSilhouette(member.pieceType, member.side);
+    const pieceRoot = assembleSilhouette(square.pieceType, square.side);
     group.add(pieceRoot);
 
     const hitMesh = new THREE.Mesh(hitCylinderGeo, hitProxyMat);
     hitMesh.position.y = 0.72;
     hitMesh.layers.set(1);
-    hitMesh.userData.memberId = member.id;
+    hitMesh.userData.squareNotation = square.squareNotation;
+    hitMesh.userData.memberId = primaryMemberId;
     group.add(hitMesh);
 
     return { group, hitMesh, haloRing, pieceRoot, baseY };
+  }
+
+  function buildMemberPiece(member: ExecutiveBoardMember) {
+    return buildStartingPiece(
+      {
+        squareNotation: member.squareNotation,
+        boardRow: member.boardRow,
+        boardCol: member.boardCol,
+        pieceType: member.pieceType,
+        side: member.side,
+      },
+      member.id
+    );
   }
 
   function buildBoardStructure(): {
@@ -922,6 +951,8 @@ export function createChessPieceKit(
     }
     lightInstanced.instanceMatrix.needsUpdate = true;
     darkInstanced.instanceMatrix.needsUpdate = true;
+    lightInstanced.computeBoundingSphere();
+    darkInstanced.computeBoundingSphere();
     rootGroup.add(lightInstanced);
     rootGroup.add(darkInstanced);
 
@@ -945,30 +976,36 @@ export function createChessPieceKit(
     goldBorder.receiveShadow = true;
     rootGroup.add(goldBorder);
 
-    // Department selection remains a subtle translucent square overlay; the board itself stays a clean chessboard.
-    for (const zone of DEPARTMENT_ZONES) {
-      const spanW = (zone.colMax - zone.colMin + 1) * SQUARE_SIZE - 0.05;
-      const spanD = (zone.rowMax - zone.rowMin + 1) * SQUARE_SIZE - 0.05;
-      const centerCol = (zone.colMin + zone.colMax) / 2;
-      const centerRow = (zone.rowMin + zone.rowMax) / 2;
-      const cx = (centerCol - (BOARD_COLS - 1) / 2) * SQUARE_SIZE;
-      const cz = (centerRow - (BOARD_ROWS - 1) / 2) * SQUARE_SIZE;
+    // Highlight only the actual starting squares occupied by each department's members.
+    const sqHighlightGeo = trackGeo(
+      new THREE.PlaneGeometry(SQUARE_SIZE - 0.06, SQUARE_SIZE - 0.06)
+    );
+    sqHighlightGeo.rotateX(-Math.PI / 2);
 
-      // Subtle filter-highlight overlay for the whole department block (opacity 0 at rest)
-      const hlGeo = trackGeo(new THREE.PlaneGeometry(spanW, spanD));
-      hlGeo.rotateX(-Math.PI / 2);
+    for (const dept of EXECUTIVE_DEPARTMENTS) {
+      const deptMembers = getMembersByDepartment(dept);
+      const uniqueSquares = new Map<string, { boardRow: number; boardCol: number }>();
+      for (const member of deptMembers) {
+        uniqueSquares.set(member.squareNotation, {
+          boardRow: member.boardRow,
+          boardCol: member.boardCol,
+        });
+      }
       const hlMat = trackMat(
         new THREE.MeshBasicMaterial({
-          color: zone.accentSide === 'gold' ? 0xd5bd8b : 0x83b5ed,
+          color: 0x83b5ed,
           transparent: true,
           opacity: 0,
           depthWrite: false,
         })
       );
-      const hlPlane = new THREE.Mesh(hlGeo, hlMat);
-      hlPlane.position.set(cx, 0.002, cz);
-      rootGroup.add(hlPlane);
-      departmentHighlights.set(zone.department, hlMat);
+      for (const sq of uniqueSquares.values()) {
+        const { x, z } = getSquareWorldXZ(sq.boardRow, sq.boardCol);
+        const hlPlane = new THREE.Mesh(sqHighlightGeo, hlMat);
+        hlPlane.position.set(x, 0.002, z);
+        rootGroup.add(hlPlane);
+      }
+      departmentHighlights.set(dept, hlMat);
     }
 
     // Coordinate & outer bezel markings (strictly outside the 64 squares)
@@ -984,6 +1021,7 @@ export function createChessPieceKit(
   }
 
   return {
+    buildStartingPiece,
     buildMemberPiece,
     buildBoardStructure,
     dispose: () => {
