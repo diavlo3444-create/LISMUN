@@ -194,7 +194,7 @@ export const DEPARTMENT_ZONES: readonly DepartmentZoneBounds[] = [
 const placementCounts = new Map<string, number>();
 
 /**
- * Place every role on its orthodox chess starting squares.
+ * Place every role on its orthodox chess starting squares, with selected department leaders assigned as individual pawns to complete both pawn ranks.
  * Gold is the lower/white side; navy is the upper/black side.
  * When LISMUN has more people than a standard set, same-role members share
  * their role's starting squares and are visually fanned out within that square.
@@ -253,7 +253,7 @@ function entry(
  *
  * ONE single 8x8 chessboard (64 squares) representing all 46 unique individuals:
  * - Orthodox starting formation: navy pieces on ranks 8–7, gold pieces on ranks 1–2.
- * - All 46 individuals are retained; members sharing a role share its standard starting squares.
+ * - All 46 individuals are retained. Eight people per side occupy the pawn ranks; selected department leaders join department members as individual pawns.
  * - Each member's square is determined by their chess hierarchy role and side.
  *
  * Special IT Co-Head Override:
@@ -347,7 +347,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'LOGISTICS',
     ['LOGISTICS'],
     'Department Head',
-    'bishop',
+    'pawn',
     'gold',
     1,
     0 // A7
@@ -359,7 +359,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'LOGISTICS',
     ['LOGISTICS'],
     'Department Head',
-    'bishop',
+    'pawn',
     'gold',
     1,
     1 // B7
@@ -371,7 +371,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'LOGISTICS',
     ['LOGISTICS'],
     'Department Co-Head',
-    'knight',
+    'pawn',
     'gold',
     2,
     0 // A6
@@ -385,7 +385,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'SECURITY',
     ['SECURITY'],
     'Department Head',
-    'bishop',
+    'pawn',
     'navy',
     1,
     2 // C7
@@ -397,7 +397,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'SECURITY',
     ['SECURITY'],
     'Department Head',
-    'bishop',
+    'pawn',
     'navy',
     1,
     3 // D7
@@ -409,7 +409,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'SECURITY',
     ['SECURITY'],
     'Department Co-Head',
-    'knight',
+    'pawn',
     'navy',
     2,
     2 // C6
@@ -423,7 +423,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'CEREMONIES',
     ['CEREMONIES'],
     'Department Head',
-    'bishop',
+    'pawn',
     'gold',
     1,
     4 // E7
@@ -435,7 +435,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'CEREMONIES',
     ['CEREMONIES'],
     'Department Co-Head',
-    'knight',
+    'pawn',
     'gold',
     2,
     4 // E6
@@ -475,7 +475,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'IT',
     ['IT'],
     'Department Head',
-    'bishop',
+    'pawn',
     'gold',
     1,
     6 // G7
@@ -614,7 +614,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'VOLUNTEERS',
     ['VOLUNTEERS'],
     'Department Head',
-    'bishop',
+    'pawn',
     'gold',
     3,
     4 // E5
@@ -626,7 +626,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'VOLUNTEERS',
     ['VOLUNTEERS'],
     'Department Head',
-    'bishop',
+    'pawn',
     'gold',
     3,
     5 // F5
@@ -938,7 +938,7 @@ export const CHESS_PIECE_LEGEND: readonly ChessHierarchyLegendItem[] = [
     pieceType: 'pawn',
     pieceLabel: 'Pawn',
     hierarchyTitle: 'Department Members',
-    scopeDescription: 'Department Members on the standard pawn ranks (7/2), grouped by role.',
+    scopeDescription: 'Selected department leaders and Department Members on the standard pawn ranks (7/2).',
     count: EXECUTIVE_BOARD_MEMBERS.filter((m) => m.pieceType === 'pawn').length,
   },
 ];
