@@ -960,6 +960,14 @@ export function getHierarchyCounts(
   return counts;
 }
 
+export function getMembersBySquare(
+  row: number,
+  col: number,
+  members: readonly ExecutiveBoardMember[] = EXECUTIVE_BOARD_MEMBERS
+): ExecutiveBoardMember[] {
+  return members.filter((m) => m.boardRow === row && m.boardCol === col);
+}
+
 export function getMemberBySquare(
   row: number,
   col: number,
