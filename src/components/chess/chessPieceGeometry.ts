@@ -258,31 +258,36 @@ function buildKnightManeCrestGeometry(): THREE.ExtrudeGeometry {
 }
 
 /**
- * Recognizable Staunton Bishop slotted mitre head with unmistakable diagonal V-cleft.
+ * Staunton bishop mitre with a true diagonal through-slot.
  */
 function buildBishopMitreGeometry(): THREE.ExtrudeGeometry {
   const shape = new THREE.Shape();
-  // Base of mitre above collar
-  shape.moveTo(-0.125, 0.0);
-  shape.lineTo(0.125, 0.0);
-  // Right cheek curving up into cleft lower lip (+X side has signature Staunton cleft)
-  shape.bezierCurveTo(0.185, 0.09, 0.175, 0.19, 0.13, 0.25);
-  // Diagonal notch inward
-  shape.lineTo(0.025, 0.205);
-  shape.lineTo(0.095, 0.305);
-  // Upper crown lobe meeting pointed apex
-  shape.bezierCurveTo(0.065, 0.365, 0.035, 0.405, 0.0, 0.43);
-  // Left smooth almond curve back down to base
-  shape.bezierCurveTo(-0.09, 0.37, -0.185, 0.24, -0.175, 0.12);
-  shape.bezierCurveTo(-0.17, 0.05, -0.145, 0.015, -0.125, 0.0);
+  // Classic Staunton bishop: a rounded mitre with a diagonal cut.
+  shape.moveTo(-0.13, 0.0);
+  shape.lineTo(0.13, 0.0);
+  shape.bezierCurveTo(0.19, 0.09, 0.17, 0.23, 0.095, 0.32);
+  shape.lineTo(0.035, 0.43);
+  shape.quadraticCurveTo(0.0, 0.48, -0.035, 0.43);
+  shape.lineTo(-0.095, 0.32);
+  shape.bezierCurveTo(-0.17, 0.23, -0.19, 0.09, -0.13, 0.0);
+  shape.closePath();
+
+  // This hole creates a real diagonal through-slot, not a painted-on notch.
+  const diagonalSlot = new THREE.Path();
+  diagonalSlot.moveTo(-0.075, 0.17);
+  diagonalSlot.lineTo(-0.025, 0.29);
+  diagonalSlot.lineTo(0.005, 0.275);
+  diagonalSlot.lineTo(-0.045, 0.155);
+  diagonalSlot.closePath();
+  shape.holes.push(diagonalSlot);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: 0.15,
     bevelEnabled: true,
-    bevelThickness: 0.048,
-    bevelSize: 0.036,
+    bevelThickness: 0.035,
+    bevelSize: 0.025,
     bevelSegments: 3,
-    curveSegments: 14,
+    curveSegments: 18,
   });
   geo.translate(0, 0, -0.075);
   geo.computeVertexNormals();
@@ -429,21 +434,6 @@ export function createChessPieceKit(
     })
   );
 
-  const crimsonJewelMat = trackMat(
-    isSoftwareGl
-      ? new THREE.MeshStandardMaterial({
-          color: 0x99202d,
-          metalness: 0.25,
-          roughness: 0.22,
-        })
-      : new THREE.MeshPhysicalMaterial({
-          color: 0x99202d,
-          metalness: 0.25,
-          roughness: 0.16,
-          clearcoat: 0.88,
-          clearcoatRoughness: 0.1,
-        })
-  );
 
   // Board Materials
   const darkSquareMat = trackMat(
@@ -558,9 +548,8 @@ export function createChessPieceKit(
   const kingOrbGeo = trackGeo(new THREE.SphereGeometry(0.068, 18, 14));
   const kingCollarGeo = trackGeo(new THREE.TorusGeometry(0.225, 0.026, 12, 28));
   kingCollarGeo.rotateX(Math.PI / 2);
-  const jewelGeo = trackGeo(new THREE.OctahedronGeometry(0.035, 0));
 
-  // ── 2. QUEEN (1.40u with 8-Spiked Coronet Crown & Dome Finial) ──
+  // ── 2. QUEEN (slightly shorter than the king, with a five-point coronet) ──
   const queenBodyGeo = trackGeo(
     buildLathe([
       [0.0, 0.03],
@@ -586,7 +575,7 @@ export function createChessPieceKit(
   const queenCollarGeo = trackGeo(new THREE.TorusGeometry(0.20, 0.024, 12, 28));
   queenCollarGeo.rotateX(Math.PI / 2);
 
-  // ── 3. ROOK (0.98u Stocky Castle Tower with 6 Deep Crenelated Merlons) ──
+  // ── 3. ROOK (stocky tower with four square battlements) ──
   const rookBodyGeo = trackGeo(
     buildLathe([
       [0.0, 0.03],
@@ -604,7 +593,8 @@ export function createChessPieceKit(
       [0.0, 0.82],
     ])
   );
-  const rookMerlonGeo = trackGeo(new THREE.BoxGeometry(0.105, 0.12, 0.08));
+  // Four broad battlements form the familiar Staunton rook crown.
+  const rookMerlonGeo = trackGeo(new THREE.BoxGeometry(0.115, 0.13, 0.09));
   const rookCollarGeo = trackGeo(new THREE.TorusGeometry(0.235, 0.022, 10, 26));
   rookCollarGeo.rotateX(Math.PI / 2);
 
@@ -707,9 +697,6 @@ export function createChessPieceKit(
       cross.castShadow = true;
       pieceGroup.add(cross);
 
-      const jewel = new THREE.Mesh(jewelGeo, crimsonJewelMat);
-      jewel.position.set(0, 1.04, 0.23);
-      pieceGroup.add(jewel);
     } else if (pieceType === 'queen') {
       const body = new THREE.Mesh(queenBodyGeo, primaryMat);
       body.castShadow = true;
@@ -725,23 +712,20 @@ export function createChessPieceKit(
       orb.castShadow = true;
       pieceGroup.add(orb);
 
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        const rx = Math.cos(a) * 0.21;
-        const rz = Math.sin(a) * 0.21;
+      // Five coronet points and a central ball give the queen the classic silhouette.
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + Math.PI / 2;
+        const rx = Math.cos(a) * 0.175;
+        const rz = Math.sin(a) * 0.175;
 
         const spike = new THREE.Mesh(queenSpikeGeo, accentMat);
-        spike.position.set(rx, 1.23, rz);
+        spike.position.set(rx, 1.255, rz);
         pieceGroup.add(spike);
 
         const tip = new THREE.Mesh(queenTipGeo, accentMat);
-        tip.position.set(rx, 1.30, rz);
+        tip.position.set(rx, 1.32, rz);
         pieceGroup.add(tip);
       }
-
-      const jewel = new THREE.Mesh(jewelGeo, crimsonJewelMat);
-      jewel.position.set(0, 0.98, 0.21);
-      pieceGroup.add(jewel);
     } else if (pieceType === 'rook') {
       const body = new THREE.Mesh(rookBodyGeo, primaryMat);
       body.castShadow = true;
@@ -752,10 +736,10 @@ export function createChessPieceKit(
       collar.position.y = 0.78;
       pieceGroup.add(collar);
 
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
         const merlon = new THREE.Mesh(rookMerlonGeo, accentMat);
-        merlon.position.set(Math.cos(a) * 0.205, 0.94, Math.sin(a) * 0.205);
+        merlon.position.set(Math.cos(a) * 0.19, 0.945, Math.sin(a) * 0.19);
         merlon.rotation.y = -a;
         merlon.castShadow = true;
         pieceGroup.add(merlon);
@@ -794,17 +778,26 @@ export function createChessPieceKit(
 
       const headYaw =
         side === 'gold' ? Math.PI / 2 - 0.18 : -Math.PI / 2 + 0.18;
+      const headGroup = new THREE.Group();
+      headGroup.position.y = 0.295;
+      headGroup.rotation.y = headYaw;
+
       const head = new THREE.Mesh(knightHeadGeo, primaryMat);
-      head.position.y = 0.295;
-      head.rotation.y = headYaw;
       head.castShadow = true;
       head.receiveShadow = true;
-      pieceGroup.add(head);
+      headGroup.add(head);
 
       const mane = new THREE.Mesh(knightManeGeo, accentMat);
-      mane.position.y = 0.295;
-      mane.rotation.y = headYaw;
-      pieceGroup.add(mane);
+      headGroup.add(mane);
+
+      // Small inset eyes make the horse profile readable at board scale.
+      const eyeGeo = new THREE.SphereGeometry(0.022, 10, 8);
+      for (const sideSign of [-1, 1]) {
+        const eye = new THREE.Mesh(eyeGeo, feltBaseMat);
+        eye.position.set(0.145, 0.685, sideSign * 0.091);
+        headGroup.add(eye);
+      }
+      pieceGroup.add(headGroup);
     } else {
       const body = new THREE.Mesh(pawnBodyGeo, primaryMat);
       body.castShadow = true;
