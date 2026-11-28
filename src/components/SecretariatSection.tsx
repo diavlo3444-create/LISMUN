@@ -22,6 +22,7 @@ import {
   FILE_LETTERS,
   PDF_AMBIGUITIES_FOR_REVIEW,
   getMemberBySquare,
+  getMembersBySquare,
   getMembersByDepartment,
   isLightSquare,
   type ChessPieceType,
@@ -140,6 +141,10 @@ export const SecretariatSection: React.FC = () => {
   const selectedIndex = selectedMember
     ? EXECUTIVE_BOARD_MEMBERS.findIndex((m) => m.id === selectedMember.id)
     : -1;
+
+  const selectedSquareMembers = selectedMember
+    ? getMembersBySquare(selectedMember.boardRow, selectedMember.boardCol)
+    : [];
 
   const stepMember = (delta: number) => {
     if (EXECUTIVE_BOARD_MEMBERS.length === 0) return;
@@ -307,7 +312,7 @@ export const SecretariatSection: React.FC = () => {
                     <div className="grid grid-cols-8 gap-1">
                       {Array.from({ length: BOARD_ROWS }).map((_, r) =>
                         Array.from({ length: BOARD_COLS }).map((__, c) => {
-                          const m = getMemberBySquare(r, c);
+                          const squareMembers = getMembersBySquare(r, c);\n                          const m = squareMembers[0];
                           const lightSq = isLightSquare(r, c);
                           const isSelected = selectedMember?.id === m?.id;
                           const isDeptMatch =
@@ -331,7 +336,7 @@ export const SecretariatSection: React.FC = () => {
                               {m ? (
                                 <button
                                   type="button"
-                                  title={`${m.fullName} — ${m.officialPosition} (${m.department})`}
+                                  title={`${squareMembers.length} member(s): ${squareMembers.map((person) => person.fullName).join(', ')}`}
                                   onClick={() => setSelectedMember(m)}
                                   className="flex h-full w-full flex-col items-center justify-center p-0.5 text-center hover:bg-[#D5BD8B]/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
                                 >
@@ -341,7 +346,7 @@ export const SecretariatSection: React.FC = () => {
                                     size={22}
                                   />
                                   <span className="mt-0.5 w-full truncate font-sans text-[8px] leading-none text-[#E8E1D2]/85">
-                                    {m.fullName}
+                                    {squareMembers.length > 1 ? `${squareMembers.length} MEMBERS` : m.fullName}
                                   </span>
                                 </button>
                               ) : (
@@ -457,6 +462,22 @@ export const SecretariatSection: React.FC = () => {
                       </dd>
                     </div>
                   </dl>
+
+                  {selectedSquareMembers.length > 1 && (
+                    <div className="mt-5 border border-[#B89A62]/30 bg-[#071426] p-3">
+                      <p className="mb-2 font-mono text-[10px] tracking-[0.16em] text-[#D5BD8B] uppercase">
+                        All {selectedSquareMembers.length} Members on {selectedMember.squareNotation}
+                      </p>
+                      <div className="space-y-2">
+                        {selectedSquareMembers.map((person) => (
+                          <div key={person.id} className="border-b border-[#263D59]/45 pb-2 last:border-0 last:pb-0">
+                            <p className="font-sans text-sm font-medium text-[#E8E1D2]">{person.fullName}</p>
+                            <p className="font-mono text-[10px] text-[#83B5ED]">{person.officialPosition} · {person.department}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   {selectedMember.ambiguityNote && (
                     <div className="mt-4 border border-[#83B5ED]/35 bg-[#071528] p-3">
