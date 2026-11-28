@@ -311,7 +311,8 @@ export const SecretariatSection: React.FC = () => {
                     <div className="grid grid-cols-8 gap-1">
                       {Array.from({ length: BOARD_ROWS }).map((_, r) =>
                         Array.from({ length: BOARD_COLS }).map((__, c) => {
-                          const squareMembers = getMembersBySquare(r, c);\n                          const m = squareMembers[0];
+                          const squareMembers = getMembersBySquare(r, c);
+                          const m = squareMembers[0];
                           const lightSq = isLightSquare(r, c);
                           const isSelected = selectedMember?.id === m?.id;
                           const isDeptMatch =
