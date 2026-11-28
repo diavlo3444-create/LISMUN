@@ -277,24 +277,19 @@ export const ExecutiveChessboardCanvas: React.FC<
     const hitMeshes: THREE.Mesh[] = [];
     const rigById = new Map<string, PieceRig>();
 
-    const squareOccupancy = new Map<string, number>();
-
+    const membersBySquare = new Map<string, ExecutiveBoardMember[]>();
     for (const member of EXECUTIVE_BOARD_MEMBERS) {
-      const built = kit.buildMemberPiece(member);
       const squareKey = `${member.boardRow}:${member.boardCol}`;
-      const stackIndex = squareOccupancy.get(squareKey) ?? 0;
-      squareOccupancy.set(squareKey, stackIndex + 1);
+      const group = membersBySquare.get(squareKey) ?? [];
+      group.push(member);
+      membersBySquare.set(squareKey, group);
+    }
 
-      // Fan same-role members out within their shared orthodox starting square.
-      // This keeps every person visible and individually selectable.
-      const stackColumns = 3;
-      const stackRows = Math.ceil((stackIndex + 1) / stackColumns);
-      const stackColumn = stackIndex % stackColumns;
-      const stackRow = Math.floor(stackIndex / stackColumns);
-      const stackSize = 0.19;
-      built.group.position.x += (stackColumn - 1) * stackSize;
-      built.group.position.z += (stackRow - (stackRows - 1) / 2) * stackSize;
-
+    // One physical chess piece per occupied square; all assigned members
+    // remain accessible through the square's selection panel.
+    for (const members of membersBySquare.values()) {
+      const member = members[0];
+      const built = kit.buildMemberPiece(member);
       scene.add(built.group);
       const rig: PieceRig = {
         member,
@@ -304,7 +299,7 @@ export const ExecutiveChessboardCanvas: React.FC<
       };
       pieceRigs.push(rig);
       hitMeshes.push(built.hitMesh);
-      rigById.set(member.id, rig);
+      for (const groupedMember of members) rigById.set(groupedMember.id, rig);
     }
 
     if (!isSoftwareGl) {
