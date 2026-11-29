@@ -1,19 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
-
-  Building2,
   ClipboardCheck,
-  FileText,
-  Mail,
-  MessageSquare,
   QrCode,
   Shield,
-  Users,
 } from 'lucide-react';
 import { apiRequest } from '../client/api';
 import { useAuth } from '../client/AuthContext';
 import { DashboardShell, type ShellNavItem } from '../client/components/DashboardShell';
+import { SecureAttachmentGallery } from '../client/components/SecureAttachmentGallery';
 import {
   EmptyState,
   LoadingSkeleton,
@@ -27,12 +21,15 @@ import { EmailsDashboardView } from './EmailsDashboardView';
 import {
   CommitteesManagerView,
   InquiriesManagerView,
-
   SponsorsManagerView,
 } from './OperationalHubComponents';
 import { LiveQrScannerWorkspace, MyQrPassView } from './ScannerAndPassPages';
 import { formatApplicationAnswersForReview } from '../shared/intake';
-import { canonicalDepartmentForStorage, hasPermission } from '../shared/permissions';
+import {
+  canonicalDepartmentForStorage,
+  formatDepartmentDisplayName,
+  hasPermission,
+} from '../shared/permissions';
 import type { ConferenceApplication } from '../shared/types';
 
 function getDepartmentBrief(deptSlug: string): { kicker: string; subtitle: string } {
@@ -100,12 +97,6 @@ export const HeadPortal: React.FC = () => {
   const [apps, setApps] = useState<ConferenceApplication[]>([]);
   const [applicantStatusTab, setApplicantStatusTab] = useState<'pending' | 'accepted' | 'rejected' | 'waitlisted'>('pending');
   const [headNotes, setHeadNotes] = useState<Record<string, string>>({});
-  const [issuedUrls, setIssuedUrls] = useState<Record<string, string>>({});
-  const [certPreview, setCertPreview] = useState<{
-    fileName: string;
-    mimeType: string;
-    url: string;
-  } | null>(null);
   const [loading, setLoading] = useState(true);
 
   const loadApps = useCallback(async () => {
@@ -150,19 +141,6 @@ export const HeadPortal: React.FC = () => {
       await loadApps();
     } catch (err) {
       addToast(err instanceof Error ? err.message : 'Unable to submit recommendation.', 'error');
-    }
-  };
-
-  const handleHrInvite = async (appId: string) => {
-    try {
-      const res = await apiRequest<{ inviteUrl: string }>('/api/invites/hr/create', {
-        method: 'POST',
-        body: { application_id: appId },
-      });
-      setIssuedUrls((p) => ({ ...p, [appId]: `${window.location.origin}${res.inviteUrl}` }));
-      addToast('Non-expiring personal signup link created.', 'success');
-    } catch (err) {
-      addToast(err instanceof Error ? err.message : 'Invite creation failed.', 'error');
     }
   };
 
@@ -314,13 +292,19 @@ export const HeadPortal: React.FC = () => {
                         <span className="font-mono text-[10px] text-[#B89A62] uppercase">
                           {a.application_type === 'security'
                             ? "Guardian's Phone: "
-                            : 'Emergency Contact: '}
+                            : 'Emergency Phone: '}
                         </span>
-                        {a.emergency_phone || 'N/A'}
+                        <span className="font-mono">{a.emergency_phone || 'N/A'}</span>
                       </p>
                       <p>
-                        <span className="font-mono text-[10px] text-[#B89A62] uppercase">Role: </span>
-                        {a.position || a.application_type}
+                        <span className="font-mono text-[10px] text-[#B89A62] uppercase">
+                          Emergency Relationship:{' '}
+                        </span>
+                        <span>{a.emergency_contact_relationship || 'Not specified'}</span>
+                      </p>
+                      <p>
+                        <span className="font-mono text-[10px] text-[#B89A62] uppercase">Department: </span>
+                        {formatDepartmentDisplayName(a.application_type, a.position)}
                       </p>
                     </div>
                   </div>
@@ -368,35 +352,10 @@ export const HeadPortal: React.FC = () => {
                   })()}
 
                   {Array.isArray(a.attachments) && a.attachments.length > 0 && (
-                    <div className="flex flex-wrap gap-2">
-                      {a.attachments.map((att) => (
-                        <button
-                          key={att.id}
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              const r = await apiRequest<{ signedUrl: string }>(
-                                `/api/applications/${a.id}/sign-attachment`,
-                                { method: 'POST', body: { storage_key: att.storage_key } }
-                              );
-                              setCertPreview({
-                                fileName: att.file_name,
-                                mimeType: att.mime_type,
-                                url: r.signedUrl,
-                              });
-                            } catch (err) {
-                              addToast(
-                                err instanceof Error ? err.message : 'Unable to preview attachment.',
-                                'error'
-                              );
-                            }
-                          }}
-                          className="portal-btn-secondary py-1.5 text-[10px]"
-                        >
-                          Certificate: {att.file_name} ({Math.max(1, Math.round((att.size_bytes || 0) / 1024))} KB)
-                        </button>
-                      ))}
-                    </div>
+                    <SecureAttachmentGallery
+                      applicationId={a.id}
+                      attachments={a.attachments}
+                    />
                   )}
 
                   {isCoHead ? (
@@ -448,7 +407,7 @@ export const HeadPortal: React.FC = () => {
           <PortalPageHeader
             kicker="Personnel Onboarding"
             title="Personnel Applicant Roster"
-            subtitle="Track pending, accepted, rejected and waitlisted team applicants across departments. Signup links are available for accepted staff only."
+            subtitle="Track pending, accepted, rejected, and waitlisted team applicants and whether accepted staff have registered their accounts."
           />
           <div className="flex flex-wrap gap-2 border-b border-[#263D59]/50 pb-3">
             {statusTabs.map((tab) => (
@@ -477,24 +436,16 @@ export const HeadPortal: React.FC = () => {
                         {a.applicant_name} ({a.email})
                       </p>
                       <p className="mt-0.5 font-mono text-[10px] tracking-[0.12em] text-[#B89A62] uppercase">
-                        {a.application_type} · {a.department_slug} {a.gender ? `· ${a.gender}` : ''}
+                        {formatDepartmentDisplayName(a.application_type, a.position)}{a.gender ? ` · ${a.gender}` : ''}
                       </p>
                     </div>
                     {a.status === 'accepted' && !['delegate', 'chair'].includes(a.application_type) && (
-                      <button
-                        type="button"
-                        onClick={() => void handleHrInvite(a.id)}
-                        className="portal-btn-primary py-1.5 text-[10px]"
-                      >
-                        Create Signup Link
-                      </button>
+                      <StatusLabel
+                        status={a.has_registered_account ? 'Registered' : 'Not Registered'}
+                        tone={a.has_registered_account ? 'green' : 'amber'}
+                      />
                     )}
                   </div>
-                  {issuedUrls[a.id] && (
-                    <p className="mt-3 break-all border border-[#16A34A]/50 bg-[#05140E] px-3 py-2 font-mono text-[11px] text-[#86EFAC]">
-                      {issuedUrls[a.id]}
-                    </p>
-                  )}
                 </div>
               ))}
             </div>
@@ -575,61 +526,6 @@ export const HeadPortal: React.FC = () => {
       {!isCoHead && activeTab === 'committees' && <CommitteesManagerView />}
 
 
-      {certPreview &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="portal-app-shell wm-admin fixed inset-0 z-[90] flex items-center justify-center !bg-[#02060E]/90 p-4 backdrop-blur-sm"
-            onClick={() => setCertPreview(null)}
-          >
-            <div
-              className="portal-modal-enter flex max-h-[90vh] w-full max-w-3xl flex-col border border-[#9eb8da]/35 bg-[#09182b] p-5"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between gap-3 border-b border-[#9eb8da]/20 pb-3">
-                <div>
-                  <p className="font-mono text-[10px] tracking-[0.14em] text-[#83b5ed] uppercase">
-                    Certificate Preview
-                  </p>
-                  <p className="font-sans text-sm font-semibold text-[#edf3fb]">{certPreview.fileName}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <a
-                    href={certPreview.url}
-                    download={certPreview.fileName}
-                    className="portal-btn-primary py-1.5 text-[10px]"
-                  >
-                    Download
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => setCertPreview(null)}
-                    className="portal-btn-secondary py-1.5 text-[10px]"
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
-              <div className="mt-4 flex-1 overflow-auto bg-[#07111f] p-2">
-                {certPreview.mimeType.startsWith('image/') ? (
-                  <img
-                    src={certPreview.url}
-                    alt={certPreview.fileName}
-                    className="mx-auto max-h-[70vh] object-contain"
-                  />
-                ) : (
-                  <iframe
-                    title={certPreview.fileName}
-                    src={certPreview.url}
-                    className="h-[70vh] w-full border-0"
-                  />
-                )}
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
     </DashboardShell>
   );
 };

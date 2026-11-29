@@ -721,3 +721,56 @@ export function resolveEmailTemplate(
     bodyText: replaceAll(template.body_text),
   };
 }
+
+export function formatDepartmentDisplayName(
+  trackOrSlug: string | null | undefined,
+  title?: string | null
+): string {
+  const norm = normalizeDepartment(trackOrSlug);
+  if (norm === 'security') return 'Security';
+  if (norm === 'volunteers') return 'Volunteers';
+  if (norm === 'media') return 'Media';
+  if (norm === 'press') return 'Press';
+  if (norm === 'media_press') {
+    const lowerTitle = String(title ?? '').toLowerCase();
+    if (/\bmedia\b/.test(lowerTitle) && !/\bpress\b/.test(lowerTitle)) return 'Media';
+    if (/\bpress\b/.test(lowerTitle) && !/\bmedia\b/.test(lowerTitle)) return 'Press';
+    return 'Media & Press';
+  }
+  if (norm === 'delegate') return 'Delegate';
+  if (norm === 'chair') return 'Chair';
+  if (norm === 'hr') return 'Human Resources';
+  if (norm === 'pr') return 'Public Relations';
+  if (norm === 'dcc') return 'Delegate & Committee Coordination';
+  if (!norm) return 'General';
+  return norm.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function resolveStaffRouteForUser(
+  user: Pick<UserProfile, 'department_slug' | 'department_id' | 'title' | 'is_active'>,
+  departments?: DepartmentRecord[]
+): string {
+  if (isSecurityAccount(user, departments)) return '/security';
+  const norm = normalizeDepartment(user.department_slug);
+  if (norm === 'volunteers') return '/volunteer';
+  if (norm === 'media') return '/media';
+  if (norm === 'press') return '/press';
+  if (norm === 'media_press') {
+    const sub = getMediaPressSubScope(user);
+    if (sub === 'press') return '/press';
+    return '/media';
+  }
+  return '/staff';
+}
+
+export function resolveDefaultPortalRoute(
+  user: UserProfile,
+  departments?: DepartmentRecord[]
+): string {
+  if (user.role === 'super_admin') return '/super-admin';
+  if (user.role === 'admin') return '/admin';
+  if (user.role === 'department_head') return '/head';
+  if (user.role === 'executive_board') return '/eb';
+  return resolveStaffRouteForUser(user, departments);
+}
+

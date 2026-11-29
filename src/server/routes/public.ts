@@ -15,15 +15,21 @@ import {
   LEGAL_CONSENT_VERSION,
   computeAgeFromBirthDate,
   isNAValue,
+  parseAndNormalizePhone,
   parseYesNo,
   validateChairIntakePayload,
   validateTeamIntakePayload,
 } from '../../shared/intake.ts';
 import {
   canonicalDepartmentForStorage,
+  canHeadAccessApplication,
   hasPermission,
+  isHrActor,
 } from '../../shared/permissions.ts';
-import type { ApplicationAttachmentRef } from '../../shared/types.ts';
+import type {
+  ApplicationAttachmentRef,
+  ConferenceApplication,
+} from '../../shared/types.ts';
 
 export const publicRouter = Router();
 
@@ -269,13 +275,22 @@ publicRouter.put('/files/upload', requireDbMiddleware, async (req, res, next) =>
   }
 });
 
-// GET /api/public/files/download?token=... (verified time-limited signed file download)
+// GET /api/public/files/download?token=... (verified time-limited signed file download — strictly authenticated)
 publicRouter.get('/files/download', requireDbMiddleware, async (req: AuthenticatedRequest, res, next) => {
   try {
+    if (!req.effectiveActor) {
+      res.status(401).json({
+        error: 'UNAUTHORIZED',
+        message: 'Authentication is required to access applicant files.',
+      });
+      return;
+    }
+
     const token = String(req.query.token ?? '');
     const claims = verifyHmacPayload<{
       kind: string;
       storageKey: string;
+      applicationId?: string;
       userId: string;
     }>(token);
     if (!claims || claims.kind !== 'signed_attachment_download') {
@@ -283,11 +298,34 @@ publicRouter.get('/files/download', requireDbMiddleware, async (req: Authenticat
       return;
     }
 
-    // Require active authenticated session or explicit matching actor when downloading private attachments
-    if (!req.effectiveActor || !hasPermission(req.effectiveActor, 'applications.view', req.departments)) {
-      // Allow direct browser <a href> download via signed token bound to userId issued moments earlier
-      if (!claims.userId) {
-        res.status(403).json({ error: 'FORBIDDEN' });
+    const actor = req.effectiveActor;
+    const isAdmin = actor.role === 'super_admin' || actor.role === 'admin';
+    if (!isAdmin && claims.userId !== actor.user_id) {
+      res.status(403).json({ error: 'FORBIDDEN', message: 'Signed attachment token belongs to a different reviewer.' });
+      return;
+    }
+    if (!hasPermission(actor, 'applications.view', req.departments)) {
+      res.status(403).json({ error: 'FORBIDDEN', message: 'Permission denied.' });
+      return;
+    }
+
+    if (claims.applicationId && !isAdmin) {
+      const appRow = (
+        await getPool().query<ConferenceApplication>(
+          `SELECT * FROM applications WHERE id = $1 LIMIT 1`,
+          [claims.applicationId]
+        )
+      ).rows[0];
+      if (!appRow) {
+        res.status(404).json({ error: 'NOT_FOUND', message: 'Application not found.' });
+        return;
+      }
+      const allowed =
+        canHeadAccessApplication(actor, appRow).scopeMatch ||
+        (isHrActor(actor, req.departments) &&
+          ['media', 'press', 'security', 'volunteers'].includes(appRow.application_type));
+      if (!allowed) {
+        res.status(403).json({ error: 'FORBIDDEN', message: 'Access denied.' });
         return;
       }
     }
@@ -306,6 +344,7 @@ publicRouter.get('/files/download', requireDbMiddleware, async (req: Authenticat
     res.setHeader('Content-Type', row.mime_type);
     res.setHeader('Content-Disposition', `inline; filename="${row.file_name}"`);
     res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.send(row.content);
   } catch (err) {
     next(err);
@@ -364,6 +403,20 @@ publicRouter.post('/applications/team', requireDbMiddleware, async (req, res, ne
     }
 
     const email = String(req.body.email).trim().toLowerCase();
+    const phoneParsed = parseAndNormalizePhone(
+      req.body.phone,
+      req.body.phone_country || 'SA'
+    );
+    const emergencyParsed = parseAndNormalizePhone(
+      req.body.emergency_phone,
+      req.body.emergency_phone_country || 'SA'
+    );
+    const normalizedPhone = phoneParsed.valid ? phoneParsed.e164 : String(req.body.phone).trim();
+    const normalizedEmergencyPhone = emergencyParsed.valid
+      ? emergencyParsed.e164
+      : String(req.body.emergency_phone).trim();
+    const emergencyRelationship = String(req.body.emergency_contact_relationship ?? '').trim() || null;
+
     const code = generateApplicationCode('LM');
     const attachments: ApplicationAttachmentRef[] = Array.isArray(req.body.attachments)
       ? req.body.attachments.slice(0, 12)
@@ -415,11 +468,11 @@ publicRouter.post('/applications/team', requireDbMiddleware, async (req, res, ne
       const appRes = await client.query(
         `INSERT INTO applications (
           application_code, application_type, department_id, department_slug,
-          applicant_name, email, phone, emergency_phone, gender, institution,
+          applicant_name, email, phone, emergency_phone, emergency_contact_relationship, gender, institution,
           grade_or_year, birth_date, age, position, experience, statement, answers, attachments,
           status, privacy_policy_accepted, terms_accepted, legal_consent_version
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::jsonb,'pending',true,true,$19)
-        RETURNING id, application_code, application_type, department_slug, status, created_at`,
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19::jsonb,'pending',true,true,$20)
+        RETURNING id, application_code, application_type, department_slug, status, emergency_contact_relationship, created_at`,
         [
           code,
           track,
@@ -427,8 +480,9 @@ publicRouter.post('/applications/team', requireDbMiddleware, async (req, res, ne
           deptSlug,
           String(req.body.applicant_name).trim(),
           email,
-          String(req.body.phone).trim(),
-          String(req.body.emergency_phone).trim(),
+          normalizedPhone,
+          normalizedEmergencyPhone,
+          emergencyRelationship,
           req.body.gender,
           String(req.body.institution).trim(),
           String(req.body.grade_or_year ?? '').trim() || null,
@@ -618,8 +672,27 @@ publicRouter.post('/applications/chair', requireDbMiddleware, async (req, res, n
       (req.body?.age ? Number(req.body.age) : null);
     const gradeOrYear = String(req.body?.grade_or_year ?? '').trim() || null;
     const institution = String(req.body?.institution ?? '').trim();
-    const phone = req.body?.phone ? String(req.body.phone).trim() : null;
-    const emergencyPhone = req.body?.emergency_phone ? String(req.body.emergency_phone).trim() : null;
+    const phoneParsed = req.body?.phone
+      ? parseAndNormalizePhone(req.body.phone, req.body?.phone_country || 'SA')
+      : null;
+    const emergencyParsed = req.body?.emergency_phone
+      ? parseAndNormalizePhone(
+          req.body.emergency_phone,
+          req.body?.emergency_phone_country || 'SA'
+        )
+      : null;
+    const phone = phoneParsed?.valid
+      ? phoneParsed.e164
+      : req.body?.phone
+        ? String(req.body.phone).trim()
+        : null;
+    const emergencyPhone = emergencyParsed?.valid
+      ? emergencyParsed.e164
+      : req.body?.emergency_phone
+        ? String(req.body.emergency_phone).trim()
+        : null;
+    const emergencyRelationship =
+      String(req.body?.emergency_contact_relationship ?? '').trim() || null;
     const experience = String(req.body?.experience ?? '').trim();
     const statement = String(req.body?.statement ?? '').trim();
     const committees = String(req.body?.committee_preferences ?? '').trim();
@@ -664,10 +737,10 @@ publicRouter.post('/applications/chair', requireDbMiddleware, async (req, res, n
       await pool.query(
         `INSERT INTO applications (
           application_code, application_type, department_id, department_slug,
-          applicant_name, email, phone, emergency_phone, gender, institution,
+          applicant_name, email, phone, emergency_phone, emergency_contact_relationship, gender, institution,
           grade_or_year, birth_date, age, experience, statement,
           answers, attachments, status, privacy_policy_accepted, terms_accepted, legal_consent_version
-        ) VALUES ($1,'chair',$2,'dcc',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb,'pending',true,true,$16)
+        ) VALUES ($1,'chair',$2,'dcc',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,'pending',true,true,$17)
         RETURNING id, application_code, status, created_at`,
         [
           generateApplicationCode('LMC'),
@@ -676,6 +749,7 @@ publicRouter.post('/applications/chair', requireDbMiddleware, async (req, res, n
           email,
           phone,
           emergencyPhone,
+          emergencyRelationship,
           gender,
           institution,
           gradeOrYear,

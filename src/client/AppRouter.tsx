@@ -292,21 +292,28 @@ const RouteRenderer: React.FC = () => {
             loginPath="/staff-login"
             allowedRoles={['super_admin', 'admin', 'department_head', 'executive_board', 'staff']}
           >
-            <StaffPortal />
+            <StaffPortal routeDepartment="security" />
           </PortalGuard>
         ) : pathname === '/volunteer' ? (
           <PortalGuard
             loginPath="/staff-login"
             allowedRoles={['super_admin', 'admin', 'department_head', 'executive_board', 'staff']}
           >
-            <StaffPortal />
+            <StaffPortal routeDepartment="volunteers" />
           </PortalGuard>
         ) : pathname === '/media' ? (
           <PortalGuard
             loginPath="/staff-login"
             allowedRoles={['super_admin', 'admin', 'department_head', 'executive_board', 'staff']}
           >
-            <StaffPortal />
+            <StaffPortal routeDepartment="media" />
+          </PortalGuard>
+        ) : pathname === '/press' ? (
+          <PortalGuard
+            loginPath="/staff-login"
+            allowedRoles={['super_admin', 'admin', 'department_head', 'executive_board', 'staff']}
+          >
+            <StaffPortal routeDepartment="press" />
           </PortalGuard>
         ) : pathname.startsWith('/staff') || pathname === '/team-members' ? (
           <PortalGuard

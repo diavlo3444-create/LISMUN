@@ -776,16 +776,17 @@ test('Security application end-to-end API flow: upload proof, submit conditional
           email: params[5],
           phone: params[6],
           emergency_phone: params[7],
-          gender: params[8],
-          institution: params[9],
-          grade_or_year: params[10],
-          birth_date: params[11],
-          age: params[12],
-          position: params[13],
-          experience: params[14],
-          statement: params[15],
-          answers: JSON.parse(String(params[16])),
-          attachments: JSON.parse(String(params[17])),
+          emergency_contact_relationship: params[8],
+          gender: params[9],
+          institution: params[10],
+          grade_or_year: params[11],
+          birth_date: params[12],
+          age: params[13],
+          position: params[14],
+          experience: params[15],
+          statement: params[16],
+          answers: JSON.parse(String(params[17])),
+          attachments: JSON.parse(String(params[18])),
           status: 'pending',
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
@@ -807,6 +808,8 @@ test('Security application end-to-end API flow: upload proof, submit conditional
             const med = storedMedical.find((m) => m.application_id === a.id);
             return {
               ...a,
+              has_registered_account: false,
+              registered_at: null,
               medical_has_conditions: med?.medical_has_conditions ?? false,
               medical_details: med?.medical_details ?? '',
             };
@@ -880,6 +883,7 @@ test('Security application end-to-end API flow: upload proof, submit conditional
         institution: 'Leadership International School',
         phone: '+966501112233',
         emergency_phone: '+966509998877',
+        emergency_contact_relationship: 'Parent / Guardian',
         experience: 'Event coordination marshal',
         answers: {
           security_why_join: 'Ready to maintain protocol excellence.',
@@ -907,8 +911,9 @@ test('Security application end-to-end API flow: upload proof, submit conditional
         email: 'noura@example.com',
         grade_or_year: '12th Grade',
         institution: 'Leadership International School',
-        phone: '+966501112233',
-        emergency_phone: '+966509998877',
+        phone: '0501112233',
+        emergency_phone: '0509998877',
+        emergency_contact_relationship: 'Parent / Guardian',
         experience: 'Event coordination marshal',
         answers: {
           security_why_join: 'Ready to maintain protocol excellence.',
@@ -928,7 +933,7 @@ test('Security application end-to-end API flow: upload proof, submit conditional
     assert.equal(submitJson.ok, true);
     assert.ok(submitJson.application_code.startsWith('LM-'));
 
-    // 4. Verify Admin list returns Security answers, synced allergy medical disclosure, and attachment
+    // 4. Verify Admin list returns Security answers, normalized phones, emergency relationship, medical disclosure, and attachment
     const adminList = await fetch(`${baseUrl}/api/applications`, {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
@@ -936,7 +941,9 @@ test('Security application end-to-end API flow: upload proof, submit conditional
     const listJson = (await adminList.json()) as {
       applications: Array<{
         id: string;
+        phone: string;
         emergency_phone: string;
+        emergency_contact_relationship: string | null;
         medical_has_conditions: boolean;
         medical_details: string;
         answers: Record<string, string>;
@@ -945,13 +952,15 @@ test('Security application end-to-end API flow: upload proof, submit conditional
     };
     assert.equal(listJson.applications.length, 1);
     const saved = listJson.applications[0];
+    assert.equal(saved.phone, '+966501112233');
     assert.equal(saved.emergency_phone, '+966509998877');
+    assert.equal(saved.emergency_contact_relationship, 'Parent / Guardian');
     assert.equal(saved.medical_has_conditions, true);
     assert.equal(saved.medical_details, 'Mild dust sensitivity');
     assert.equal(saved.answers.security_allergies_has, 'Yes');
     assert.equal(saved.attachments[0].file_name, 'marshal-cert.png');
 
-    // 5. Verify Admin can sign & download proof of experience
+    // 5. Verify private attachment isolation & authorized preview/download
     const signRes = await fetch(`${baseUrl}/api/applications/${saved.id}/sign-attachment`, {
       method: 'POST',
       headers: {
@@ -962,10 +971,30 @@ test('Security application end-to-end API flow: upload proof, submit conditional
     });
     assert.equal(signRes.status, 200);
     const { signedUrl } = (await signRes.json()) as { signedUrl: string };
-    const dlRes = await fetch(`${baseUrl}${signedUrl}`);
+
+    // Unauthenticated download must be blocked (401)
+    const unauthDl = await fetch(`${baseUrl}${signedUrl}`);
+    assert.equal(unauthDl.status, 401);
+
+    const dlRes = await fetch(`${baseUrl}${signedUrl}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     assert.equal(dlRes.status, 200);
     const dlBuf = Buffer.from(await dlRes.arrayBuffer());
     assert.equal(dlBuf.toString('utf8'), 'PNG-PROOF-OF-EXPERIENCE');
+
+    // Authenticated direct attachment preview route also requires auth and serves private bytes
+    const privUnauth = await fetch(
+      `${baseUrl}/api/applications/${saved.id}/attachment?storage_key=${encodeURIComponent(saved.attachments[0].storage_key)}`
+    );
+    assert.equal(privUnauth.status, 401);
+
+    const privAuth = await fetch(
+      `${baseUrl}/api/applications/${saved.id}/attachment?storage_key=${encodeURIComponent(saved.attachments[0].storage_key)}`,
+      { headers: { Authorization: `Bearer ${adminToken}` } }
+    );
+    assert.equal(privAuth.status, 200);
+    assert.equal(Buffer.from(await privAuth.arrayBuffer()).toString('utf8'), 'PNG-PROOF-OF-EXPERIENCE');
   } finally {
     await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
     setPoolForTests(null);
@@ -1038,6 +1067,513 @@ test('SEO architecture provides factual Riyadh MUN metadata, valid JSON-LD witho
   for (const route of INDEXABLE_ROUTES) {
     const expectedUrl = `${SITE_URL}${route === '/' ? '/' : route}`;
     assert.ok(sitemapXml.includes(`<loc>${expectedUrl}</loc>`), `Sitemap missing ${expectedUrl}`);
+  }
+});
+
+test('Phone normalization (default SA +966) and emergency relationship validation', async () => {
+  const {
+    EMERGENCY_RELATIONSHIP_OPTIONS,
+    parseAndNormalizePhone,
+    validateTeamIntakePayload,
+  } = await import('../shared/intake.ts');
+
+  assert.deepEqual([...EMERGENCY_RELATIONSHIP_OPTIONS], [
+    'Parent / Guardian',
+    'Sibling',
+    'Grandparent',
+    'Aunt / Uncle',
+    'Other Relative',
+    'Other',
+  ]);
+
+  const saLocal = parseAndNormalizePhone('0501234567', 'SA');
+  assert.equal(saLocal.valid, true);
+  assert.equal(saLocal.e164, '+966501234567');
+
+  const saIntl = parseAndNormalizePhone('+966 55 987 6543', 'SA');
+  assert.equal(saIntl.valid, true);
+  assert.equal(saIntl.e164, '+966559876543');
+
+  const ukPhone = parseAndNormalizePhone('07911123456', 'GB');
+  assert.equal(ukPhone.valid, true);
+  assert.equal(ukPhone.e164, '+447911123456');
+
+  const badPhone = parseAndNormalizePhone('1234', 'SA');
+  assert.equal(badPhone.valid, false);
+
+  const missingRel = validateTeamIntakePayload({
+    track: 'volunteers',
+    gender: 'male',
+    applicant_name: 'Tariq Al-Mansoor',
+    email: 'tariq@example.com',
+    grade_or_year: '11th Grade',
+    institution: 'Leadership International School',
+    phone: '0501234567',
+    emergency_phone: '0551112233',
+    emergency_contact_relationship: 'Friend',
+    experience: 'N/A',
+    answers: {
+      vol_previous_mun: 'No',
+      vol_role_understanding: 'Floor coordination.',
+      vol_scenario: 'Assist quietly.',
+      vol_interview_ready: 'Yes',
+    },
+    privacy_policy_accepted: true,
+    terms_accepted: true,
+  });
+  assert.equal(missingRel.valid, false);
+  assert.ok(missingRel.errors.emergency_contact_relationship);
+});
+
+test('Simplified Email Dashboard: groups accepted staff, sends 1 Resend request per recipient, excludes registered/sent/non-accepted, and handles 429 quota without marking sent', async () => {
+  const { setPoolForTests } = await import('./db/pool.ts');
+  const { resetMigrationCacheForTests } = await import('./db/migrate.ts');
+  const { default: vercelHandler } = await import('../../api/index.ts');
+  resetMigrationCacheForTests();
+
+  const adminId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const adminToken = 'email-test-admin-token';
+  const authSessions = new Map<string, string>([[hashOpaqueToken(adminToken), adminId]]);
+
+  const applications = [
+    { id: 'app-sec-acc', applicant_name: 'Omar Security', email: 'omar@example.com', application_type: 'security', department_slug: 'security', position: 'Team Member', status: 'accepted', created_at: '2026-11-01T10:00:00Z' },
+    { id: 'app-vol-acc', applicant_name: 'Lina Volunteer', email: 'lina@example.com', application_type: 'volunteers', department_slug: 'volunteers', position: 'Team Member', status: 'accepted', created_at: '2026-11-02T10:00:00Z' },
+    { id: 'app-med-reg', applicant_name: 'Zaid Media', email: 'zaid@example.com', application_type: 'media', department_slug: 'media_press', position: 'Media Photographer', status: 'accepted', created_at: '2026-11-03T10:00:00Z' },
+    { id: 'app-prs-sent', applicant_name: 'Huda Press', email: 'huda@example.com', application_type: 'press', department_slug: 'media_press', position: 'Press Writer', status: 'accepted', created_at: '2026-11-04T10:00:00Z' },
+    { id: 'app-sec-pend', applicant_name: 'Pending User', email: 'pend@example.com', application_type: 'security', department_slug: 'security', position: 'Team Member', status: 'pending', created_at: '2026-11-05T10:00:00Z' },
+    { id: 'app-del-acc', applicant_name: 'Delegate User', email: 'del@example.com', application_type: 'delegate', department_slug: 'dcc', position: null, status: 'accepted', created_at: '2026-11-06T10:00:00Z' },
+  ];
+  const deliveries: Array<Record<string, unknown>> = [
+    {
+      id: 'deliv-prev-1',
+      application_id: 'app-prs-sent',
+      applicant_type: 'press',
+      recipient_email: 'huda@example.com',
+      recipient_name: 'Huda Press',
+      department_slug: 'media_press',
+      status: 'sent',
+      error_message: null,
+      sent_at: '2026-11-10T10:00:00Z',
+      created_at: '2026-11-10T10:00:00Z',
+    },
+  ];
+
+  const mockPool = {
+    async query(sql: string, params: unknown[] = []) {
+      const q = sql.replace(/\s+/g, ' ').trim();
+      if (q.startsWith('SELECT user_id FROM sessions')) {
+        const uid = authSessions.get(String(params[0]));
+        return { rows: uid ? [{ user_id: uid }] : [] };
+      }
+      if (q.includes('FROM profiles p JOIN users u ON u.id = p.user_id')) {
+        if (String(params[0]) !== adminId) return { rows: [] };
+        return {
+          rows: [{
+            user_id: adminId,
+            email: 'admin@lismun.org',
+            full_name: 'Secretariat Admin',
+            role: 'admin',
+            department_id: null,
+            department_slug: null,
+            department_name: null,
+            title: 'Admin',
+            division: null,
+            gender: null,
+            phone: null,
+            is_active: true,
+            eb_rank: null,
+            eb_permissions: {},
+            permissions: {},
+            reporting_head_id: null,
+            banned_until: null,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          }],
+        };
+      }
+      if (q.startsWith('SELECT id, slug, name, description, is_sectioned')) {
+        return { rows: [] };
+      }
+      if (q.includes("FROM applications WHERE status = 'accepted'")) {
+        let rows = applications.filter(
+          (a) =>
+            a.status === 'accepted' &&
+            ['security', 'volunteers', 'media', 'press'].includes(a.application_type)
+        );
+        if (params[0]) {
+          rows = rows.filter((a) => a.application_type === params[0]);
+        }
+        return { rows };
+      }
+      if (q.startsWith('SELECT lower(email) AS email FROM users')) {
+        return { rows: [{ email: 'zaid@example.com' }] };
+      }
+      if (q.includes('FROM hr_signup_invites WHERE claimed_at IS NOT NULL')) {
+        return { rows: [] };
+      }
+      if (q.includes("FROM email_deliveries WHERE status = 'sent'")) {
+        return {
+          rows: deliveries
+            .filter((d) => d.status === 'sent')
+            .map((d) => ({
+              application_id: d.application_id,
+              recipient_email: d.recipient_email,
+            })),
+        };
+      }
+      if (q.includes('FROM email_deliveries ORDER BY created_at DESC')) {
+        return { rows: [...deliveries].reverse() };
+      }
+      if (q.startsWith('INSERT INTO email_deliveries')) {
+        const entry = {
+          id: `deliv-${deliveries.length + 1}`,
+          application_id: params[0],
+          applicant_type: params[1],
+          recipient_email: params[2],
+          recipient_name: params[3],
+          department_slug: params[4],
+          template_key: params[5],
+          subject: params[6],
+          body_text: params[7],
+          status: params[8],
+          error_message: params[10],
+          sent_at: params[8] === 'sent' ? new Date().toISOString() : null,
+          created_at: new Date().toISOString(),
+        };
+        deliveries.push(entry);
+        return { rows: [entry] };
+      }
+      return { rows: [] };
+    },
+    async connect() {
+      return { query: (sql: string, params?: unknown[]) => mockPool.query(sql, params), release: () => {} };
+    },
+  };
+
+  const prevDbUrl = process.env.DATABASE_URL;
+  const prevResendKey = process.env.RESEND_API_KEY;
+  const prevEmailFrom = process.env.EMAIL_FROM;
+  const originalFetch = globalThis.fetch;
+
+  process.env.DATABASE_URL = 'postgres://mock-for-unit-test';
+  process.env.RESEND_API_KEY = 're_test_mock_key';
+  process.env.EMAIL_FROM = 'LISMUN <onboarding@lismun.org>';
+  setPoolForTests(mockPool as unknown as import('pg').Pool);
+
+  const resendPayloads: Array<{ to: string[]; subject: string; text: string }> = [];
+  let resendCallCount = 0;
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.startsWith('https://api.resend.com/emails')) {
+      resendCallCount += 1;
+      const body = JSON.parse(String(init?.body ?? '{}')) as { to: string[]; subject: string; text: string };
+      resendPayloads.push(body);
+      if (resendCallCount === 2) {
+        return new Response(
+          JSON.stringify({ message: 'Daily email quota exceeded' }),
+          { status: 429, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({ id: `re_msg_${resendCallCount}` }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
+
+  const server = http.createServer((req, res) => {
+    void vercelHandler(req, res);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  try {
+    const addr = server.address();
+    assert.ok(addr && typeof addr === 'object');
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    const ovRes = await originalFetch(`${baseUrl}/api/emails/simple-overview`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(ovRes.status, 200);
+    const ovJson = (await ovRes.json()) as {
+      readyRecipients: Array<{ email: string }>;
+      groups: Array<{ key: string; totalAccepted: number; readyToSend: number; alreadyRegistered: number; alreadySent: number }>;
+    };
+    assert.deepEqual(
+      ovJson.readyRecipients.map((r) => r.email).sort(),
+      ['lina@example.com', 'omar@example.com']
+    );
+    const allGroup = ovJson.groups.find((g) => g.key === 'all');
+    assert.equal(allGroup?.totalAccepted, 4);
+    assert.equal(allGroup?.readyToSend, 2);
+    assert.equal(allGroup?.alreadyRegistered, 1);
+    assert.equal(allGroup?.alreadySent, 1);
+
+    const sendRes = await originalFetch(`${baseUrl}/api/emails/send-accepted`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ department: 'all' }),
+    });
+    const sendJson = (await sendRes.json()) as {
+      sent: number;
+      failed: number;
+      quotaReached: boolean;
+      results: Array<{ email: string; status: string }>;
+    };
+    assert.equal(sendJson.sent, 1);
+    assert.equal(sendJson.failed, 1);
+    assert.equal(sendJson.quotaReached, true);
+
+    assert.equal(resendPayloads.length, 2);
+    for (const p of resendPayloads) {
+      assert.equal(p.to.length, 1);
+      assert.equal(p.subject, 'LISMUN — Staff Account Registration');
+      assert.ok(p.text.includes('https://lismun.vercel.app/team-signup'));
+    }
+
+    const failedRecord = deliveries.find((d) => d.recipient_email === 'lina@example.com');
+    assert.equal(failedRecord?.status, 'failed');
+    assert.equal(failedRecord?.sent_at, null);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    setPoolForTests(null);
+    resetMigrationCacheForTests();
+    if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDbUrl;
+    if (prevResendKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = prevResendKey;
+    if (prevEmailFrom === undefined) delete process.env.EMAIL_FROM;
+    else process.env.EMAIL_FROM = prevEmailFrom;
+  }
+});
+
+test('Streamlined Staff Signup (/api/invites/hr/team-signup): verifies accepted status, creates session, rejects duplicates/pending/delegate, and routes by department', async () => {
+  const { setPoolForTests } = await import('./db/pool.ts');
+  const { resetMigrationCacheForTests } = await import('./db/migrate.ts');
+  const { default: vercelHandler } = await import('../../api/index.ts');
+  resetMigrationCacheForTests();
+
+  const users = new Map<string, Record<string, unknown>>();
+  const profiles = new Map<string, Record<string, unknown>>();
+  const claimedInvites = new Set<string>();
+  const qrPasses = new Set<string>();
+  let userSeq = 0;
+
+  const appsByEmail = new Map<string, Array<Record<string, unknown>>>([
+    ['press@example.com', [{
+      id: 'app-press-1',
+      application_type: 'press',
+      department_slug: 'media_press',
+      applicant_name: 'Salma Press',
+      email: 'press@example.com',
+      phone: '+966501111111',
+      gender: 'female',
+      position: 'Press Writer',
+      status: 'accepted',
+    }]],
+    ['pending@example.com', [{
+      id: 'app-pend-1',
+      application_type: 'security',
+      department_slug: 'security',
+      applicant_name: 'Faisal Pending',
+      email: 'pending@example.com',
+      phone: '+966502222222',
+      gender: 'male',
+      position: 'Team Member',
+      status: 'pending',
+    }]],
+    ['delegate@example.com', [{
+      id: 'app-del-1',
+      application_type: 'delegate',
+      department_slug: 'dcc',
+      applicant_name: 'Rami Delegate',
+      email: 'delegate@example.com',
+      phone: '+966503333333',
+      gender: 'male',
+      position: null,
+      status: 'accepted',
+    }]],
+  ]);
+
+  const mockPool = {
+    async query(sql: string, params: unknown[] = []) {
+      const q = sql.replace(/\s+/g, ' ').trim();
+      if (q.startsWith('SELECT id, slug, name, description, is_sectioned')) {
+        return {
+          rows: [
+            { id: 'd-mp', slug: 'media_press', name: 'Media & Press', description: '', is_sectioned: true, has_public_intake: true, registration_open: true, updated_at: new Date().toISOString() },
+            { id: 'd-sec', slug: 'security', name: 'Security & Protocol', description: '', is_sectioned: true, has_public_intake: true, registration_open: true, updated_at: new Date().toISOString() },
+          ],
+        };
+      }
+      if (q.startsWith('SELECT id FROM users WHERE lower(email) = $1')) {
+        const u = users.get(String(params[0]).toLowerCase());
+        return { rows: u ? [{ id: u.id }] : [] };
+      }
+      if (q.includes('FROM applications WHERE lower(email) = $1')) {
+        return { rows: appsByEmail.get(String(params[0]).toLowerCase()) ?? [] };
+      }
+      if (q.includes('FROM hr_signup_invites WHERE application_id = $1 AND claimed_at IS NOT NULL')) {
+        return { rows: claimedInvites.has(String(params[0])) ? [{ id: 'inv-1' }] : [] };
+      }
+      if (q.startsWith('SELECT id FROM departments WHERE slug = $1')) {
+        return { rows: [{ id: 'd-mp' }] };
+      }
+      if (q.startsWith('INSERT INTO users (')) {
+        userSeq += 1;
+        const id = `u-staff-${userSeq}`;
+        users.set(String(params[0]).toLowerCase(), {
+          id,
+          email: params[0],
+          password_hash: params[1],
+          full_name: params[2],
+        });
+        return { rows: [{ id }] };
+      }
+      if (q.startsWith('INSERT INTO profiles (')) {
+        profiles.set(String(params[0]), {
+          user_id: params[0],
+          email: params[1],
+          full_name: params[2],
+          role: params[3],
+          department_id: params[4],
+          department_slug: params[5],
+          title: params[6],
+          division: params[7],
+          gender: params[8],
+          phone: params[9],
+          is_active: true,
+          eb_rank: null,
+          eb_permissions: {},
+          permissions: {},
+          reporting_head_id: null,
+          banned_until: null,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        });
+        return { rows: [] };
+      }
+      if (q.includes('FROM qr_passes')) {
+        return { rows: qrPasses.has(String(params[0])) ? [{ id: 'qr-1' }] : [] };
+      }
+      if (q.startsWith('INSERT INTO qr_passes')) {
+        qrPasses.add(String(params[0]));
+        return { rows: [{ id: 'qr-1' }] };
+      }
+      if (q.startsWith('INSERT INTO hr_signup_invites')) {
+        claimedInvites.add(String(params[0]));
+        return { rows: [] };
+      }
+      if (q.startsWith('INSERT INTO sessions')) {
+        return { rows: [] };
+      }
+      if (q.includes('FROM profiles p JOIN users u ON u.id = p.user_id')) {
+        const p = profiles.get(String(params[0]));
+        return { rows: p ? [p] : [] };
+      }
+      return { rows: [] };
+    },
+    async connect() {
+      return { query: (sql: string, params?: unknown[]) => mockPool.query(sql, params), release: () => {} };
+    },
+  };
+
+  const prevDbUrl = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = 'postgres://mock-for-unit-test';
+  setPoolForTests(mockPool as unknown as import('pg').Pool);
+
+  const server = http.createServer((req, res) => {
+    void vercelHandler(req, res);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  try {
+    const addr = server.address();
+    assert.ok(addr && typeof addr === 'object');
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    // Mismatched passwords rejected
+    const mismatchRes = await fetch(`${baseUrl}/api/invites/hr/team-signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'press@example.com',
+        password: 'ValidPassword123!',
+        confirmPassword: 'DifferentPassword123!',
+      }),
+    });
+    assert.equal(mismatchRes.status, 400);
+
+    // Pending applicant rejected
+    const pendingRes = await fetch(`${baseUrl}/api/invites/hr/team-signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'pending@example.com',
+        password: 'ValidPassword123!',
+        confirmPassword: 'ValidPassword123!',
+      }),
+    });
+    assert.equal(pendingRes.status, 409);
+
+    // Delegate application rejected from staff signup
+    const delegateRes = await fetch(`${baseUrl}/api/invites/hr/team-signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'delegate@example.com',
+        password: 'ValidPassword123!',
+        confirmPassword: 'ValidPassword123!',
+      }),
+    });
+    assert.equal(delegateRes.status, 403);
+
+    // Valid accepted Press applicant signs up with 3 fields and gets signed in directly to /press
+    const okRes = await fetch(`${baseUrl}/api/invites/hr/team-signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'press@example.com',
+        password: 'ValidPassword123!',
+        confirmPassword: 'ValidPassword123!',
+      }),
+    });
+    assert.equal(okRes.status, 201);
+    assert.ok((okRes.headers.get('set-cookie') || '').includes('lismun_session='));
+    const okJson = (await okRes.json()) as {
+      ok: boolean;
+      token: string;
+      redirectPath: string;
+      role: string;
+    };
+    assert.equal(okJson.ok, true);
+    assert.ok(okJson.token.length >= 32);
+    assert.equal(okJson.role, 'staff');
+    assert.equal(okJson.redirectPath, '/press');
+
+    // Duplicate signup blocked
+    const dupRes = await fetch(`${baseUrl}/api/invites/hr/team-signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'press@example.com',
+        password: 'ValidPassword123!',
+        confirmPassword: 'ValidPassword123!',
+      }),
+    });
+    assert.equal(dupRes.status, 409);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    setPoolForTests(null);
+    resetMigrationCacheForTests();
+    if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDbUrl;
   }
 });
 

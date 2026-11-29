@@ -14,10 +14,11 @@ import { useAuth } from '../client/AuthContext';
 import { navigate } from '../client/router';
 import type { PortalKey, UserProfile } from '../shared/types';
 import { StatusLabel } from '../client/components/UiPrimitives';
+import { resolveDefaultPortalRoute } from '../shared/permissions';
 
 function resolveDefaultRouteForUser(
   user: UserProfile,
-  _departments: Array<{
+  departments: Array<{
     id: string;
     slug: string;
     name: string;
@@ -28,11 +29,7 @@ function resolveDefaultRouteForUser(
     updated_at: string;
   }>
 ): string {
-  if (user.role === 'super_admin') return '/super-admin';
-  if (user.role === 'admin') return '/admin';
-  if (user.role === 'department_head') return '/head';
-  if (user.role === 'executive_board') return '/eb';
-  return '/staff';
+  return resolveDefaultPortalRoute(user, departments);
 }
 
 export const PortalDirectoryPage: React.FC = () => {
@@ -240,7 +237,7 @@ export const PortalLoginPage: React.FC<{
       else if (expectedPortal === 'admin') navigate('/admin');
       else if (expectedPortal === 'head') navigate('/head');
       else if (expectedPortal === 'eb') navigate('/eb');
-      else if (expectedPortal === 'security') navigate('/staff');
+      else if (expectedPortal === 'security') navigate('/security');
       else if (expectedPortal === 'staff') navigate(resolveDefaultRouteForUser(user, departments));
       else navigate(resolveDefaultRouteForUser(user, departments));
     } catch (err) {

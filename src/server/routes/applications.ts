@@ -43,11 +43,35 @@ applicationsRouter.get('/', async (req: AuthenticatedRequest, res, next) => {
 
     const rowsRes = await pool.query<ConferenceApplication>(
       includeMedical
-        ? `SELECT a.*, m.medical_has_conditions, m.medical_details
+        ? `SELECT a.*, m.medical_has_conditions, m.medical_details,
+                  (
+                    EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = lower(a.email))
+                    OR EXISTS (
+                      SELECT 1 FROM hr_signup_invites hi
+                      WHERE hi.application_id = a.id AND hi.claimed_at IS NOT NULL
+                    )
+                  ) AS has_registered_account,
+                  COALESCE(
+                    (SELECT hi.claimed_at FROM hr_signup_invites hi WHERE hi.application_id = a.id AND hi.claimed_at IS NOT NULL LIMIT 1),
+                    (SELECT u.created_at FROM users u WHERE lower(u.email) = lower(a.email) LIMIT 1)
+                  ) AS registered_at
            FROM applications a
            LEFT JOIN application_medical m ON m.application_id = a.id
            ORDER BY a.created_at DESC`
-        : `SELECT a.* FROM applications a ORDER BY a.created_at DESC`
+        : `SELECT a.*,
+                  (
+                    EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = lower(a.email))
+                    OR EXISTS (
+                      SELECT 1 FROM hr_signup_invites hi
+                      WHERE hi.application_id = a.id AND hi.claimed_at IS NOT NULL
+                    )
+                  ) AS has_registered_account,
+                  COALESCE(
+                    (SELECT hi.claimed_at FROM hr_signup_invites hi WHERE hi.application_id = a.id AND hi.claimed_at IS NOT NULL LIMIT 1),
+                    (SELECT u.created_at FROM users u WHERE lower(u.email) = lower(a.email) LIMIT 1)
+                  ) AS registered_at
+           FROM applications a
+           ORDER BY a.created_at DESC`
     );
 
     const stripMediaMedical = (row: ConferenceApplication): ConferenceApplication => {
@@ -213,6 +237,69 @@ applicationsRouter.post('/:id/recommend', async (req: AuthenticatedRequest, res,
   }
 });
 
+// GET /api/applications/:id/attachment?storage_key=... (Authenticated private attachment stream)
+applicationsRouter.get('/:id/attachment', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const actor = req.effectiveActor!;
+    const storageKey = String(req.query.storage_key ?? '').trim();
+    if (!storageKey) {
+      res.status(400).json({ error: 'MISSING_KEY', message: 'storage_key is required.' });
+      return;
+    }
+
+    const pool = getPool();
+    const appRow = (
+      await pool.query<ConferenceApplication>(
+        `SELECT * FROM applications WHERE id = $1 LIMIT 1`,
+        [req.params.id]
+      )
+    ).rows[0];
+    if (!appRow) {
+      res.status(404).json({ error: 'NOT_FOUND', message: 'Application not found.' });
+      return;
+    }
+
+    const attachments = Array.isArray(appRow.attachments) ? appRow.attachments : [];
+    if (!attachments.some((a) => a.storage_key === storageKey)) {
+      res.status(404).json({ error: 'ATTACHMENT_NOT_FOUND', message: 'Attachment not linked.' });
+      return;
+    }
+
+    const isAdmin = actor.role === 'super_admin' || actor.role === 'admin';
+    const isTeamTrack = ['media', 'press', 'security', 'volunteers'].includes(appRow.application_type);
+    const isCouncilTrack = appRow.application_type === 'delegate' || appRow.application_type === 'chair';
+    const allowed =
+      isAdmin ||
+      canHeadAccessApplication(actor, appRow).scopeMatch ||
+      (isHrActor(actor, req.departments) && isTeamTrack) ||
+      (isDccActor(actor, req.departments) && isCouncilTrack);
+
+    if (!allowed) {
+      res.status(403).json({ error: 'FORBIDDEN', message: 'Access denied.' });
+      return;
+    }
+
+    const fileRow = (
+      await pool.query<{ file_name: string; mime_type: string; content: Buffer }>(
+        `SELECT file_name, mime_type, content FROM application_files WHERE storage_key = $1 LIMIT 1`,
+        [storageKey]
+      )
+    ).rows[0];
+    if (!fileRow) {
+      res.status(404).json({ error: 'FILE_NOT_FOUND', message: 'Attachment file not found.' });
+      return;
+    }
+
+    res.setHeader('Content-Type', fileRow.mime_type || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `inline; filename="${fileRow.file_name}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(fileRow.content);
+  } catch (err) {
+    next(err);
+  }
+});
+
 // POST /api/applications/:id/sign-attachment (Probe-safe signed download URL)
 applicationsRouter.post('/:id/sign-attachment', async (req: AuthenticatedRequest, res, next) => {
   try {
@@ -243,15 +330,14 @@ applicationsRouter.post('/:id/sign-attachment', async (req: AuthenticatedRequest
     const isAdmin = actor.role === 'super_admin' || actor.role === 'admin';
     if (!isAdmin) {
       const check = canHeadAccessApplication(actor, appRow);
-      if (!check.scopeMatch) {
+      const hrAllowed =
+        isHrActor(actor, req.departments) &&
+        ['media', 'press', 'security', 'volunteers'].includes(appRow.application_type);
+      const dccAllowed =
+        isDccActor(actor, req.departments) &&
+        (appRow.application_type === 'delegate' || appRow.application_type === 'chair');
+      if (!check.scopeMatch && !hrAllowed && !dccAllowed) {
         res.status(403).json({ error: 'FORBIDDEN', message: 'Access denied.' });
-        return;
-      }
-      if (!check.editable) {
-        res.status(409).json({
-          error: 'DECISION_LOCKED',
-          message: 'Application is no longer available for Head review.',
-        });
         return;
       }
     }
@@ -260,6 +346,7 @@ applicationsRouter.post('/:id/sign-attachment', async (req: AuthenticatedRequest
       {
         kind: 'signed_attachment_download',
         storageKey,
+        applicationId: appRow.id,
         userId: actor.user_id,
       },
       300

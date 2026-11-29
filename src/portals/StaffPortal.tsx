@@ -9,17 +9,23 @@ import { DashboardShell, type ShellNavItem } from '../client/components/Dashboar
 import { LiveQrScannerWorkspace, MyQrPassView } from './ScannerAndPassPages';
 import {
   canonicalDepartmentForStorage,
+  formatDepartmentDisplayName,
   isSecurityAccount,
+  normalizeDepartment,
 } from '../shared/permissions';
 
 export const StaffPortal: React.FC<{ routeDepartment?: string }> = ({
-  routeDepartment: _routeDepartment,
+  routeDepartment,
 }) => {
   const { effectiveActor, departments } = useAuth();
-  const deptSlug = canonicalDepartmentForStorage(effectiveActor?.department_slug || 'general');
+  const actorDept = normalizeDepartment(effectiveActor?.department_slug || '');
+  const resolvedDept = normalizeDepartment(routeDepartment) || actorDept || 'general';
+  const canonDept = canonicalDepartmentForStorage(resolvedDept);
   const isSecurity =
-    effectiveActor ? isSecurityAccount(effectiveActor, departments) : false;
-  const isSimplifiedOperational = ['volunteers', 'media_press', 'media', 'press'].includes(deptSlug);
+    canonDept === 'security' ||
+    (effectiveActor ? isSecurityAccount(effectiveActor, departments) : false);
+  const isSimplifiedOperational = ['volunteers', 'media_press', 'media', 'press'].includes(canonDept);
+  const deptTitle = formatDepartmentDisplayName(resolvedDept, effectiveActor?.title);
 
   const [activeTab, setActiveTab] = useState(isSecurity ? 'scanner' : 'my_qr');
 
@@ -27,30 +33,26 @@ export const StaffPortal: React.FC<{ routeDepartment?: string }> = ({
     ? [
         { id: 'scanner', label: 'Security QR Scanner', group: 'Security Desk', icon: Shield },
         { id: 'my_qr', label: 'My QR Credential', group: 'Security Desk', icon: QrCode },
-
       ]
     : isSimplifiedOperational
     ? [
         { id: 'my_qr', label: 'My QR Credential', group: 'Pass & Duty', icon: QrCode },
-
       ]
     : [
         { id: 'my_qr', label: 'My QR Credential', group: 'Overview', icon: QrCode },
-
       ];
 
   return (
     <DashboardShell
-      portalLabel={isSecurity ? 'Security Entrance Terminal' : `${deptSlug.toUpperCase()} Staff Portal`}
+      portalLabel={isSecurity ? 'Security Entrance Terminal' : `${deptTitle} Staff Portal`}
       breadcrumbSection={navItems.find((n) => n.id === activeTab)?.label || 'Credential'}
-      departmentTheme={isSecurity ? 'security' : deptSlug}
+      departmentTheme={isSecurity ? 'security' : canonDept}
       navItems={navItems}
       activeTab={activeTab}
       onSelectTab={setActiveTab}
     >
       {activeTab === 'scanner' && isSecurity && <LiveQrScannerWorkspace />}
       {activeTab === 'my_qr' && <MyQrPassView />}
-
     </DashboardShell>
   );
 };

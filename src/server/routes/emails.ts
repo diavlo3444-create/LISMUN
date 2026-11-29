@@ -15,11 +15,32 @@ import {
 } from '../middleware/auth.ts';
 import {
   applySignupLinkToBody,
+  formatDepartmentDisplayName,
   isHrActor,
   resolveEmailTemplate,
   sanitizeEmailError,
 } from '../../shared/permissions.ts';
-import type { ConferenceApplication } from '../../shared/types.ts';
+import type {
+  ConferenceApplication,
+  EmailTargetDepartment,
+  SimpleEmailGroupSummary,
+  SimpleEmailHistoryItem,
+  SimpleEmailRecipientPreview,
+} from '../../shared/types.ts';
+
+export const TEAM_SIGNUP_URL = 'https://lismun.vercel.app/team-signup';
+export const STAFF_REG_SUBJECT = 'LISMUN — Staff Account Registration';
+export const STAFF_REG_BODY_TEMPLATE = [
+  'Dear {{name}},',
+  '',
+  'Congratulations — your application to Leadership International School Model United Nations (LISMUN) for the {{department}} department has been accepted.',
+  '',
+  'Please complete your staff account registration at the link below using the same email address you used when submitting your application:',
+  TEAM_SIGNUP_URL,
+  '',
+  'Warm regards,',
+  'LISMUN Secretariat',
+].join('\n');
 
 export const emailsRouter = Router();
 
@@ -73,7 +94,10 @@ async function dispatchViaResend(params: {
   to: string;
   subject: string;
   bodyText: string;
-}): Promise<{ ok: true; messageId: string } | { ok: false; error: string }> {
+}): Promise<
+  | { ok: true; messageId: string }
+  | { ok: false; error: string; quotaReached?: boolean }
+> {
   if (!isResendConfigured()) {
     return {
       ok: false,
@@ -97,7 +121,12 @@ async function dispatchViaResend(params: {
     });
     const data = (await resp.json().catch(() => ({}))) as { id?: string; message?: string };
     if (!resp.ok) {
-      return { ok: false, error: sanitizeEmailError(data.message || `Resend HTTP ${resp.status}`) };
+      const msg = sanitizeEmailError(data.message || `Resend HTTP ${resp.status}`);
+      const quotaReached =
+        resp.status === 429 ||
+        resp.status === 402 ||
+        /quota|rate.?limit|daily.*limit|too many requests|credit|exceeded/i.test(msg);
+      return { ok: false, error: msg, quotaReached };
     }
     return { ok: true, messageId: data.id || `resend_${Date.now()}` };
   } catch (err) {
@@ -297,6 +326,381 @@ function requireEmailActor(req: AuthenticatedRequest): boolean {
   if (!actor) return false;
   return isHrActor(actor, req.departments);
 }
+
+const STAFF_APPLICATION_TYPES = ['security', 'volunteers', 'media', 'press'] as const;
+type StaffDeptKey = (typeof STAFF_APPLICATION_TYPES)[number];
+
+function isValidEmailAddress(email: string | null | undefined): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email ?? '').trim().toLowerCase());
+}
+
+function buildStaffRegistrationBody(name: string, departmentLabel: string): string {
+  return STAFF_REG_BODY_TEMPLATE
+    .replace(/\{\{name\}\}/g, name.trim() || 'Applicant')
+    .replace(/\{\{department\}\}/g, departmentLabel);
+}
+
+// GET /api/emails/simple-overview
+emailsRouter.get('/simple-overview', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    if (!requireEmailActor(req)) {
+      res.status(403).json({ error: 'FORBIDDEN', message: 'Admin or HR Head access required.' });
+      return;
+    }
+
+    const pool = getPool();
+    const [appsRes, usersRes, claimedRes, sentRes, historyRes] = await Promise.all([
+      pool.query<
+        Pick<
+          ConferenceApplication,
+          'id' | 'applicant_name' | 'email' | 'application_type' | 'department_slug' | 'position' | 'status'
+        >
+      >(
+        `SELECT id, applicant_name, email, application_type, department_slug, position, status
+         FROM applications
+         WHERE status = 'accepted'
+           AND application_type IN ('security', 'volunteers', 'media', 'press')
+         ORDER BY created_at DESC`
+      ),
+      pool.query<{ email: string }>(`SELECT lower(email) AS email FROM users`),
+      pool.query<{ application_id: string; email: string }>(
+        `SELECT application_id, lower(email) AS email
+         FROM hr_signup_invites
+         WHERE claimed_at IS NOT NULL`
+      ),
+      pool.query<{ application_id: string | null; recipient_email: string }>(
+        `SELECT application_id, lower(recipient_email) AS recipient_email
+         FROM email_deliveries
+         WHERE status = 'sent'`
+      ),
+      pool.query<{
+        id: string;
+        recipient_name: string;
+        recipient_email: string;
+        applicant_type: string;
+        department_slug: string | null;
+        status: 'sent' | 'failed' | 'queued';
+        error_message: string | null;
+        sent_at: string | null;
+        created_at: string;
+      }>(
+        `SELECT id, recipient_name, recipient_email, applicant_type, department_slug,
+                status, error_message, sent_at, created_at
+         FROM email_deliveries
+         ORDER BY created_at DESC
+         LIMIT 250`
+      ),
+    ]);
+
+    const registeredEmails = new Set(usersRes.rows.map((u) => u.email.toLowerCase()));
+    const claimedAppIds = new Set(claimedRes.rows.map((c) => c.application_id));
+    for (const c of claimedRes.rows) {
+      if (c.email) registeredEmails.add(c.email.toLowerCase());
+    }
+
+    const sentAppIds = new Set(
+      sentRes.rows.map((s) => s.application_id).filter((id): id is string => Boolean(id))
+    );
+    const sentEmails = new Set(
+      sentRes.rows.map((s) => s.recipient_email?.toLowerCase()).filter(Boolean)
+    );
+
+    const bucketDefs: Array<{ key: EmailTargetDepartment; label: string }> = [
+      { key: 'all', label: 'All Accepted Staff' },
+      { key: 'security', label: 'Security' },
+      { key: 'volunteers', label: 'Volunteers' },
+      { key: 'media', label: 'Media' },
+      { key: 'press', label: 'Press' },
+    ];
+
+    const counters = new Map<EmailTargetDepartment, SimpleEmailGroupSummary>(
+      bucketDefs.map((b) => [
+        b.key,
+        {
+          key: b.key,
+          label: b.label,
+          totalAccepted: 0,
+          readyToSend: 0,
+          alreadyRegistered: 0,
+          alreadySent: 0,
+          invalidEmail: 0,
+        },
+      ])
+    );
+
+    const readyRecipients: SimpleEmailRecipientPreview[] = [];
+    const seenReadyEmail = new Set<string>();
+
+    for (const app of appsRes.rows) {
+      const deptKey = app.application_type as StaffDeptKey;
+      const allBucket = counters.get('all')!;
+      const deptBucket = counters.get(deptKey);
+      const emailLower = String(app.email ?? '').trim().toLowerCase();
+
+      allBucket.totalAccepted += 1;
+      if (deptBucket) deptBucket.totalAccepted += 1;
+
+      if (!isValidEmailAddress(emailLower)) {
+        allBucket.invalidEmail += 1;
+        if (deptBucket) deptBucket.invalidEmail += 1;
+        continue;
+      }
+
+      if (registeredEmails.has(emailLower) || claimedAppIds.has(app.id)) {
+        allBucket.alreadyRegistered += 1;
+        if (deptBucket) deptBucket.alreadyRegistered += 1;
+        continue;
+      }
+
+      if (sentAppIds.has(app.id) || sentEmails.has(emailLower)) {
+        allBucket.alreadySent += 1;
+        if (deptBucket) deptBucket.alreadySent += 1;
+        continue;
+      }
+
+      if (seenReadyEmail.has(emailLower)) {
+        allBucket.alreadySent += 1;
+        if (deptBucket) deptBucket.alreadySent += 1;
+        continue;
+      }
+      seenReadyEmail.add(emailLower);
+
+      allBucket.readyToSend += 1;
+      if (deptBucket) deptBucket.readyToSend += 1;
+
+      readyRecipients.push({
+        id: app.id,
+        name: app.applicant_name,
+        email: emailLower,
+        department: formatDepartmentDisplayName(app.application_type, app.position),
+        departmentKey: deptKey,
+      });
+    }
+
+    const history: SimpleEmailHistoryItem[] = historyRes.rows.map((r) => ({
+      id: r.id,
+      recipient_name: r.recipient_name,
+      recipient_email: r.recipient_email,
+      department: formatDepartmentDisplayName(r.applicant_type || r.department_slug),
+      status: r.status,
+      error_message: r.error_message,
+      sent_at: r.sent_at,
+      created_at: r.created_at,
+    }));
+
+    res.json({
+      resendConfigured: Boolean(process.env.RESEND_API_KEY?.trim()),
+      senderFromConfigured: Boolean(process.env.EMAIL_FROM?.trim()),
+      signupUrl: TEAM_SIGNUP_URL,
+      templateSubject: STAFF_REG_SUBJECT,
+      templateBodyPreview: STAFF_REG_BODY_TEMPLATE,
+      groups: bucketDefs.map((b) => counters.get(b.key)!),
+      readyRecipients,
+      history,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/emails/send-accepted (Send individual Resend registration emails to accepted staff only)
+emailsRouter.post('/send-accepted', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    if (!requireEmailActor(req)) {
+      res.status(403).json({ error: 'FORBIDDEN', message: 'Admin or HR Head access required.' });
+      return;
+    }
+
+    const actor = req.effectiveActor!;
+    const rawDept = String(req.body?.department ?? 'all').trim().toLowerCase();
+    const validDepts = new Set(['all', 'security', 'volunteers', 'media', 'press']);
+    if (!validDepts.has(rawDept)) {
+      res.status(400).json({
+        error: 'INVALID_DEPARTMENT',
+        message: 'Select a valid department group (all, security, volunteers, media, press).',
+      });
+      return;
+    }
+    const targetDept = rawDept as EmailTargetDepartment;
+    const requestedIds: string[] | null = Array.isArray(req.body?.recipientIds)
+      ? req.body.recipientIds.map((v: unknown) => String(v))
+      : null;
+
+    const pool = getPool();
+    const [appsRes, usersRes, claimedRes, sentRes] = await Promise.all([
+      pool.query<ConferenceApplication>(
+        targetDept === 'all'
+          ? `SELECT * FROM applications
+             WHERE status = 'accepted'
+               AND application_type IN ('security', 'volunteers', 'media', 'press')
+             ORDER BY created_at ASC`
+          : `SELECT * FROM applications
+             WHERE status = 'accepted'
+               AND application_type = $1
+             ORDER BY created_at ASC`,
+        targetDept === 'all' ? [] : [targetDept]
+      ),
+      pool.query<{ email: string }>(`SELECT lower(email) AS email FROM users`),
+      pool.query<{ application_id: string; email: string }>(
+        `SELECT application_id, lower(email) AS email
+         FROM hr_signup_invites
+         WHERE claimed_at IS NOT NULL`
+      ),
+      pool.query<{ application_id: string | null; recipient_email: string }>(
+        `SELECT application_id, lower(recipient_email) AS recipient_email
+         FROM email_deliveries
+         WHERE status = 'sent'`
+      ),
+    ]);
+
+    const registeredEmails = new Set(usersRes.rows.map((u) => u.email.toLowerCase()));
+    const claimedAppIds = new Set(claimedRes.rows.map((c) => c.application_id));
+    for (const c of claimedRes.rows) {
+      if (c.email) registeredEmails.add(c.email.toLowerCase());
+    }
+
+    const sentAppIds = new Set(
+      sentRes.rows.map((s) => s.application_id).filter((id): id is string => Boolean(id))
+    );
+    const sentEmails = new Set(
+      sentRes.rows.map((s) => s.recipient_email?.toLowerCase()).filter(Boolean)
+    );
+
+    const eligible: ConferenceApplication[] = [];
+    const seenEmails = new Set<string>();
+    let skipped = 0;
+
+    for (const app of appsRes.rows) {
+      if (requestedIds && !requestedIds.includes(app.id)) {
+        continue;
+      }
+      const emailLower = String(app.email ?? '').trim().toLowerCase();
+      if (
+        !isValidEmailAddress(emailLower) ||
+        registeredEmails.has(emailLower) ||
+        claimedAppIds.has(app.id) ||
+        sentAppIds.has(app.id) ||
+        sentEmails.has(emailLower) ||
+        seenEmails.has(emailLower)
+      ) {
+        skipped += 1;
+        continue;
+      }
+      seenEmails.add(emailLower);
+      eligible.push(app);
+    }
+
+    if (eligible.length === 0) {
+      res.json({
+        ok: true,
+        sent: 0,
+        failed: 0,
+        skipped,
+        quotaReached: false,
+        results: [],
+      });
+      return;
+    }
+
+    if (!isResendConfigured()) {
+      res.status(503).json({
+        error: 'RESEND_NOT_CONFIGURED',
+        message:
+          'Resend email delivery is not configured on the server (RESEND_API_KEY and EMAIL_FROM are required).',
+      });
+      return;
+    }
+
+    let sent = 0;
+    let failed = 0;
+    let quotaReached = false;
+    let quotaError: string | undefined;
+    const results: Array<{
+      id: string;
+      email: string;
+      name: string;
+      department: string;
+      status: 'sent' | 'failed';
+      error?: string;
+    }> = [];
+
+    for (const app of eligible) {
+      const emailLower = app.email.trim().toLowerCase();
+      const deptLabel = formatDepartmentDisplayName(app.application_type, app.position);
+      const subject = STAFF_REG_SUBJECT;
+      const bodyText = buildStaffRegistrationBody(app.applicant_name, deptLabel);
+
+      // Strictly 1 Resend API call per recipient (no batching / no CC / no BCC)
+      const dispatch = await dispatchViaResend({
+        to: emailLower,
+        subject,
+        bodyText,
+      });
+
+      const finalStatus = dispatch.ok ? 'sent' : 'failed';
+      await pool.query(
+        `INSERT INTO email_deliveries (
+          application_id, applicant_type, recipient_email, recipient_name, department_slug,
+          template_key, subject, body_text, status, delivery_method, provider_message_id,
+          error_message, sent_by, sent_by_name, sent_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'resend',$10,$11,$12,$13, CASE WHEN $9 = 'sent' THEN now() ELSE NULL END)`,
+        [
+          app.id,
+          app.application_type,
+          emailLower,
+          app.applicant_name,
+          app.department_slug,
+          'staff_registration',
+          subject,
+          bodyText,
+          finalStatus,
+          dispatch.ok ? dispatch.messageId : null,
+          dispatch.ok ? null : dispatch.error,
+          actor.user_id,
+          actor.full_name,
+        ]
+      );
+
+      if (dispatch.ok) {
+        sent += 1;
+        results.push({
+          id: app.id,
+          email: emailLower,
+          name: app.applicant_name,
+          department: deptLabel,
+          status: 'sent',
+        });
+      } else {
+        failed += 1;
+        results.push({
+          id: app.id,
+          email: emailLower,
+          name: app.applicant_name,
+          department: deptLabel,
+          status: 'failed',
+          error: dispatch.error,
+        });
+        if (dispatch.quotaReached) {
+          quotaReached = true;
+          quotaError = dispatch.error;
+          break;
+        }
+      }
+    }
+
+    res.json({
+      ok: !quotaReached,
+      sent,
+      failed,
+      skipped,
+      quotaReached,
+      quotaError,
+      results,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
 
 // GET /api/emails/dashboard
 emailsRouter.get('/dashboard', async (req: AuthenticatedRequest, res, next) => {

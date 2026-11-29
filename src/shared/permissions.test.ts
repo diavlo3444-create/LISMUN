@@ -341,6 +341,7 @@ test('Security intake validation: Personal (1-6), Experience (7-8), Written (9-1
     institution: 'Leadership International School',
     phone: '+966501234567',
     emergency_phone: '+966507654321',
+    emergency_contact_relationship: 'Parent / Guardian',
     experience: 'None',
     answers: {
       security_why_join: 'Committed to maintaining calm protocol and venue safety.',
@@ -493,7 +494,8 @@ test('Redesigned intake forms: Media Q11-Q18 rules, Volunteers Q11-Q13 isolation
     grade_or_year: '11th Grade',
     institution: 'Leadership International School',
     phone: '+966501234567',
-    emergency_phone: 'Mother - +966509876543',
+    emergency_phone: '+966509876543',
+    emergency_contact_relationship: 'Parent / Guardian',
     experience: 'Served as delegate at two regional MUN conferences.',
     privacy_policy_accepted: true,
     terms_accepted: true,

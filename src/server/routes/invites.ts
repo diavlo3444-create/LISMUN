@@ -9,16 +9,30 @@ import {
 import { ensureQrPassForUser } from '../services/qrService.ts';
 import {
   attachAuthOptional,
+  loadDepartments,
   requireAuth,
   requireDbMiddleware,
+  resolveProfileByUserId,
   type AuthenticatedRequest,
 } from '../middleware/auth.ts';
 import {
   canonicalDepartmentForStorage,
   canHeadAccessApplication,
+  formatDepartmentDisplayName,
   isHrActor,
+  resolveDefaultPortalRoute,
+  resolveUserPermissions,
 } from '../../shared/permissions.ts';
 import type { ConferenceApplication, GenderSection } from '../../shared/types.ts';
+
+const TEAM_SIGNUP_SESSION_COOKIE = 'lismun_session';
+const TEAM_SIGNUP_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax' as const,
+  path: '/',
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+};
 
 export const invitesRouter = Router();
 
@@ -425,6 +439,260 @@ invitesRouter.post('/hr/claim', requireDbMiddleware, async (req, res, next) => {
       role: claimed.role,
       departmentSlug: claimed.departmentSlug,
       message: 'Account activated. Sign in with your email and password.',
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/invites/hr/team-signup (Simplified 3-field signup: email + password + confirmPassword)
+invitesRouter.post('/hr/team-signup', requireDbMiddleware, async (req, res, next) => {
+  try {
+    const email = String(req.body?.email ?? '').trim().toLowerCase();
+    const password = String(req.body?.password ?? '');
+    const confirmPassword =
+      req.body?.confirmPassword !== undefined ? String(req.body.confirmPassword) : password;
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({
+        error: 'INVALID_EMAIL',
+        message: 'Enter the valid email address you used when submitting your application.',
+      });
+      return;
+    }
+    if (password.length < 10 || password.length > 128) {
+      res.status(400).json({
+        error: 'WEAK_PASSWORD',
+        message: 'Password must be between 10 and 128 characters.',
+      });
+      return;
+    }
+    if (password !== confirmPassword) {
+      res.status(400).json({
+        error: 'PASSWORD_MISMATCH',
+        message: 'Password and Confirm Password do not match.',
+      });
+      return;
+    }
+
+    const result = await withTransaction(async (client) => {
+      const existingUser = (
+        await client.query<{ id: string }>(
+          `SELECT id FROM users WHERE lower(email) = $1 LIMIT 1`,
+          [email]
+        )
+      ).rows[0];
+      if (existingUser) {
+        return {
+          error: {
+            status: 409,
+            code: 'ALREADY_REGISTERED',
+            message: 'An account with this email is already registered. Please sign in instead.',
+          },
+        };
+      }
+
+      const apps = (
+        await client.query<ConferenceApplication>(
+          `SELECT * FROM applications
+           WHERE lower(email) = $1
+           ORDER BY
+             CASE WHEN status = 'accepted' THEN 0 ELSE 1 END,
+             CASE WHEN application_type IN ('security', 'volunteers', 'media', 'press') THEN 0 ELSE 1 END,
+             created_at DESC`,
+          [email]
+        )
+      ).rows;
+
+      if (apps.length === 0) {
+        return {
+          error: {
+            status: 404,
+            code: 'APPLICATION_NOT_FOUND',
+            message: 'No application was found for this email address.',
+          },
+        };
+      }
+
+      const staffTracks = new Set(['security', 'volunteers', 'media', 'press']);
+      const staffApps = apps.filter((a) => staffTracks.has(a.application_type));
+      if (staffApps.length === 0) {
+        return {
+          error: {
+            status: 403,
+            code: 'NOT_STAFF_TRACK',
+            message:
+              'Staff account registration is only open to accepted Security, Volunteers, Media, and Press applicants.',
+          },
+        };
+      }
+
+      const appRow = staffApps.find((a) => a.status === 'accepted') ?? staffApps[0];
+      if (appRow.status !== 'accepted') {
+        if (appRow.status === 'pending' || appRow.status === 'received' || appRow.status === 'under_review') {
+          return {
+            error: {
+              status: 409,
+              code: 'APPLICATION_PENDING',
+              message:
+                'Your application is still under review. You can create a staff account once your application is accepted.',
+            },
+          };
+        }
+        if (appRow.status === 'waitlisted') {
+          return {
+            error: {
+              status: 409,
+              code: 'APPLICATION_WAITLISTED',
+              message:
+                'Your application is currently waitlisted. Staff signup opens only if your status becomes accepted.',
+            },
+          };
+        }
+        return {
+          error: {
+            status: 403,
+            code: 'APPLICATION_NOT_ACCEPTED',
+            message: 'Only accepted team applicants can create a staff account.',
+          },
+        };
+      }
+
+      const claimedInvite = (
+        await client.query<{ id: string }>(
+          `SELECT id FROM hr_signup_invites
+           WHERE application_id = $1 AND claimed_at IS NOT NULL
+           LIMIT 1`,
+          [appRow.id]
+        )
+      ).rows[0];
+      if (claimedInvite) {
+        return {
+          error: {
+            status: 409,
+            code: 'ALREADY_REGISTERED',
+            message: 'This application already has a registered account. Please sign in instead.',
+          },
+        };
+      }
+
+      const isHeadPos = /\b(co[- ]?head|department head|head of|head)\b/i.test(
+        String(appRow.position ?? '')
+      );
+      const targetRole = isHeadPos ? 'department_head' : 'staff';
+      const deptSlug = canonicalDepartmentForStorage(appRow.application_type || appRow.department_slug);
+      const deptRow = (
+        await client.query<{ id: string }>(
+          `SELECT id FROM departments WHERE slug = $1 LIMIT 1`,
+          [deptSlug]
+        )
+      ).rows[0];
+
+      const trackDisplay = formatDepartmentDisplayName(appRow.application_type);
+      const profileTitle =
+        appRow.position &&
+        appRow.position.trim().toLowerCase() !== 'team member' &&
+        (appRow.application_type === 'security' ||
+          appRow.application_type === 'volunteers' ||
+          appRow.position.toLowerCase().includes(appRow.application_type))
+          ? appRow.position.trim()
+          : `${trackDisplay} Team ${targetRole === 'department_head' ? 'Head' : 'Staff'}`;
+
+      const uIns = await client.query<{ id: string }>(
+        `INSERT INTO users (email, password_hash, full_name)
+         VALUES ($1, $2, $3)
+         RETURNING id`,
+        [email, hashPassword(password), appRow.applicant_name]
+      );
+      const userId = uIns.rows[0].id;
+
+      await client.query(
+        `INSERT INTO profiles (
+          user_id, email, full_name, role, department_id, department_slug,
+          title, division, gender, phone, is_active
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true)`,
+        [
+          userId,
+          email,
+          appRow.applicant_name,
+          targetRole,
+          deptRow?.id ?? null,
+          deptSlug,
+          profileTitle,
+          appRow.gender,
+          appRow.gender,
+          appRow.phone,
+        ]
+      );
+
+      await ensureQrPassForUser(client, {
+        userId,
+        fullName: appRow.applicant_name,
+        email,
+        roleLabel: targetRole,
+        departmentSlug: deptSlug,
+        section: appRow.gender,
+        holderType: 'staff',
+        phone: appRow.phone,
+        active: true,
+      });
+
+      const dummyHash = hashOpaqueToken(generateOpaqueToken(32));
+      await client.query(
+        `INSERT INTO hr_signup_invites (
+          application_id, email, department_slug, section, token_hash, token_value, claimed_at, claimed_user_id
+        ) VALUES ($1,$2,$3,$4,$5,NULL,now(),$6)
+        ON CONFLICT (application_id) DO UPDATE SET
+          claimed_at = now(),
+          claimed_user_id = EXCLUDED.claimed_user_id,
+          token_value = NULL`,
+        [appRow.id, email, appRow.department_slug, appRow.gender, dummyHash, userId]
+      );
+
+      const sessionToken = generateOpaqueToken(32);
+      await client.query(
+        `INSERT INTO sessions (user_id, token_hash, portal, expires_at)
+         VALUES ($1, $2, $3, now() + interval '7 days')`,
+        [
+          userId,
+          hashOpaqueToken(sessionToken),
+          targetRole === 'department_head' ? 'head' : 'staff',
+        ]
+      );
+
+      return { ok: true as const, userId, sessionToken };
+    });
+
+    if ('error' in result && result.error) {
+      res.status(result.error.status).json({
+        error: result.error.code,
+        message: result.error.message,
+      });
+      return;
+    }
+
+    const [profile, departments] = await Promise.all([
+      resolveProfileByUserId(result.userId),
+      loadDepartments(),
+    ]);
+    if (!profile) {
+      res.status(500).json({ error: 'PROFILE_LOAD_FAILED', message: 'Account created but profile could not load.' });
+      return;
+    }
+
+    const resolvedPermissions = resolveUserPermissions(profile, departments);
+    const redirectPath = resolveDefaultPortalRoute(profile, departments);
+
+    res.cookie(TEAM_SIGNUP_SESSION_COOKIE, result.sessionToken, TEAM_SIGNUP_COOKIE_OPTIONS);
+    res.status(201).json({
+      ok: true,
+      token: result.sessionToken,
+      user: profile,
+      resolvedPermissions,
+      departments,
+      redirectPath,
+      role: profile.role,
+      departmentSlug: profile.department_slug,
     });
   } catch (err) {
     next(err);

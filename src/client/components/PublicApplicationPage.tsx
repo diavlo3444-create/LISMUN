@@ -10,11 +10,11 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { apiRequest } from '../api';
 import { navigate } from '../router';
+import { CountryPhoneField } from './CountryPhoneField';
 import {
-  COUNTRY_DIAL_CODES,
+  EMERGENCY_RELATIONSHIP_OPTIONS,
   GRADE_OPTIONS,
   MEDIA_QUESTIONS,
   PRESS_QUESTIONS,
@@ -22,6 +22,7 @@ import {
   VOLUNTEER_QUESTIONS,
   computeAgeFromBirthDate,
   isNAValue,
+  parseAndNormalizePhone,
   parseYesNo,
   validateGeneralInfoFields,
   validateTeamIntakePayload,
@@ -99,7 +100,10 @@ interface SavedDraftState {
   institution: string;
   countryCode: string;
   phoneLocal: string;
-  emergencyContact: string;
+  emergencyCountryCode: string;
+  emergencyPhoneLocal: string;
+  emergencyRelationship: string;
+  emergencyContact?: string;
   experience: string;
   attachments: ApplicationAttachmentRef[];
   answersByTrack: Record<TeamTrack, Record<string, string>>;
@@ -197,8 +201,14 @@ export const PublicApplicationPage: React.FC<{
     initialDraft.countryCode ?? 'SA'
   );
   const [phoneLocal, setPhoneLocal] = useState(initialDraft.phoneLocal ?? '');
-  const [emergencyContact, setEmergencyContact] = useState(
-    initialDraft.emergencyContact ?? ''
+  const [emergencyCountryCode, setEmergencyCountryCode] = useState(
+    initialDraft.emergencyCountryCode ?? 'SA'
+  );
+  const [emergencyPhoneLocal, setEmergencyPhoneLocal] = useState(
+    initialDraft.emergencyPhoneLocal ?? initialDraft.emergencyContact ?? ''
+  );
+  const [emergencyRelationship, setEmergencyRelationship] = useState(
+    initialDraft.emergencyRelationship ?? ''
   );
   const [experience, setExperience] = useState(initialDraft.experience ?? '');
   const [attachments, setAttachments] = useState<ApplicationAttachmentRef[]>(
@@ -225,27 +235,24 @@ export const PublicApplicationPage: React.FC<{
   const [honeypot, setHoneypot] = useState('');
 
   const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
-  const activeDialOption = useMemo(
+
+  const phoneCheck = useMemo(
+    () => parseAndNormalizePhone(phoneLocal, countryCode || 'SA'),
+    [countryCode, phoneLocal]
+  );
+  const emergencyPhoneCheck = useMemo(
     () =>
-      COUNTRY_DIAL_CODES.find((c) => c.code === countryCode) ??
-      COUNTRY_DIAL_CODES[0],
-    [countryCode]
+      parseAndNormalizePhone(
+        emergencyPhoneLocal,
+        emergencyCountryCode || 'SA'
+      ),
+    [emergencyCountryCode, emergencyPhoneLocal]
   );
 
-  const combinedPhone = useMemo(() => {
-    const trimmed = phoneLocal.trim();
-    if (!trimmed) return '';
-    if (trimmed.startsWith('+')) return trimmed;
-    const dial = activeDialOption.dial === '+' ? '+' : activeDialOption.dial;
-    const cleaned = trimmed.replace(/^0+/, '').replace(/[^\d\s-]/g, '');
-    const raw = `${dial}${cleaned}`;
-    const parsed = COUNTRY_DIAL_CODES.some(
-      (c) => c.code === countryCode && c.code !== 'INTL'
-    )
-      ? parsePhoneNumberFromString(raw, countryCode as never)
-      : parsePhoneNumberFromString(raw);
-    return parsed?.isValid() ? parsed.number : raw.replace(/\s+/g, '');
-  }, [activeDialOption.dial, countryCode, phoneLocal]);
+  const combinedPhone = phoneCheck.valid ? phoneCheck.e164 : phoneLocal.trim();
+  const combinedEmergencyPhone = emergencyPhoneCheck.valid
+    ? emergencyPhoneCheck.e164
+    : emergencyPhoneLocal.trim();
 
   // Persist draft automatically across refreshes
   useEffect(() => {
@@ -261,7 +268,9 @@ export const PublicApplicationPage: React.FC<{
       institution,
       countryCode,
       phoneLocal,
-      emergencyContact,
+      emergencyCountryCode,
+      emergencyPhoneLocal,
+      emergencyRelationship,
       experience,
       attachments,
       answersByTrack,
@@ -285,7 +294,9 @@ export const PublicApplicationPage: React.FC<{
     institution,
     countryCode,
     phoneLocal,
-    emergencyContact,
+    emergencyCountryCode,
+    emergencyPhoneLocal,
+    emergencyRelationship,
     experience,
     attachments,
     answersByTrack,
@@ -388,7 +399,9 @@ export const PublicApplicationPage: React.FC<{
     setInstitution('');
     setCountryCode('SA');
     setPhoneLocal('');
-    setEmergencyContact('');
+    setEmergencyCountryCode('SA');
+    setEmergencyPhoneLocal('');
+    setEmergencyRelationship('');
     setExperience('');
     setAttachments([]);
     setAnswersByTrack(EMPTY_ANSWERS_BY_TRACK);
@@ -488,11 +501,18 @@ export const PublicApplicationPage: React.FC<{
         birth_date: track === 'security' ? undefined : birthDate,
         grade_or_year: gradeOrYear,
         institution,
-        phone: combinedPhone,
-        emergency_phone: emergencyContact,
+        phone: phoneLocal,
+        phone_country: countryCode,
+        emergency_phone: emergencyPhoneLocal,
+        emergency_phone_country: emergencyCountryCode,
+        emergency_contact_relationship: emergencyRelationship,
         experience,
       },
-      { strictV2: track !== 'security', track }
+      {
+        strictV2: track !== 'security',
+        track,
+        requireEmergencyRelationship: true,
+      }
     );
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
@@ -534,8 +554,11 @@ export const PublicApplicationPage: React.FC<{
       gender: (gender || undefined) as 'male' | 'female',
       applicant_name: applicantName,
       email,
-      phone: combinedPhone,
-      emergency_phone: emergencyContact,
+      phone: phoneLocal,
+      phone_country: countryCode,
+      emergency_phone: emergencyPhoneLocal,
+      emergency_phone_country: emergencyCountryCode,
+      emergency_contact_relationship: emergencyRelationship,
       institution,
       grade_or_year: gradeOrYear,
       birth_date: track === 'security' ? undefined : birthDate,
@@ -560,6 +583,7 @@ export const PublicApplicationPage: React.FC<{
         'institution',
         'phone',
         'emergency_phone',
+        'emergency_contact_relationship',
         'experience',
       ]);
       if (Object.keys(check.errors).some((k) => profileKeys.has(k))) {
@@ -589,8 +613,11 @@ export const PublicApplicationPage: React.FC<{
             gender,
             applicant_name: applicantName.trim(),
             email: email.trim().toLowerCase(),
-            phone: combinedPhone,
-            emergency_phone: emergencyContact.trim(),
+            phone: phoneCheck.e164 || combinedPhone,
+            phone_country: countryCode,
+            emergency_phone: emergencyPhoneCheck.e164 || combinedEmergencyPhone,
+            emergency_phone_country: emergencyCountryCode,
+            emergency_contact_relationship: emergencyRelationship,
             institution: institution.trim(),
             grade_or_year: gradeOrYear,
             birth_date: track === 'security' ? undefined : birthDate,
@@ -607,6 +634,7 @@ export const PublicApplicationPage: React.FC<{
             answers: {
               ...sanitizedAnswers,
               country_code: countryCode,
+              emergency_country_code: emergencyCountryCode,
             },
             attachments,
             medical_has_conditions:
@@ -678,10 +706,9 @@ export const PublicApplicationPage: React.FC<{
       : [computedAge !== null && computedAge >= 12 && computedAge <= 35]),
     gradeOrYear.trim().length > 0,
     institution.trim().length >= 3,
-    combinedPhone.replace(/\D/g, '').length >= 7,
-    track === 'security'
-      ? emergencyContact.replace(/\D/g, '').length >= 7
-      : emergencyContact.trim().length >= 5,
+    phoneCheck.valid,
+    EMERGENCY_RELATIONSHIP_OPTIONS.includes(emergencyRelationship as never),
+    emergencyPhoneCheck.valid,
     experience.trim().length >= 2,
   ];
   const profileChecksTotal = profileChecks.length;
@@ -1392,77 +1419,76 @@ export const PublicApplicationPage: React.FC<{
                         </p>
 
                         <div className="grid gap-5 sm:grid-cols-2">
-                          {/* Phone Number */}
+                          <CountryPhoneField
+                            id="app-phone"
+                            label={
+                              track === 'security'
+                                ? '5. Phone Number'
+                                : '7. Phone Number'
+                            }
+                            countryCode={countryCode}
+                            localNumber={phoneLocal}
+                            onCountryChange={setCountryCode}
+                            onLocalNumberChange={(val) => {
+                              setPhoneLocal(val);
+                              if (fieldErrors.phone) {
+                                setFieldErrors((p) => ({ ...p, phone: '' }));
+                              }
+                            }}
+                            error={fieldErrors.phone}
+                          />
+
                           <div>
                             <label
-                              htmlFor="app-phone"
+                              htmlFor="app-emergency-relationship"
                               className="block font-sans text-xs font-semibold text-[#E8E1D2]"
                             >
                               {track === 'security'
-                                ? '5. Phone Number'
-                                : '7. Phone Number'}{' '}
+                                ? '6A. Emergency Contact Relationship'
+                                : '8A. Emergency Contact Relationship'}{' '}
                               <span className="text-[#83B5ED]">*</span>
                             </label>
-                            <div className="mt-1.5 flex gap-2">
-                              <select
-                                aria-label="Country dial code"
-                                value={countryCode}
-                                onChange={(e) => setCountryCode(e.target.value)}
-                                className="w-36 shrink-0 border border-[#B89A62]/30 bg-[#030914] px-2 py-2.5 font-mono text-xs text-[#E8E1D2] focus:border-[#D5BD8B] focus:outline-none sm:w-40"
-                              >
-                                {COUNTRY_DIAL_CODES.map((c) => (
-                                  <option key={c.code} value={c.code}>
-                                    {c.label}
-                                  </option>
-                                ))}
-                              </select>
-                              <input
-                                id="app-phone"
-                                type="tel"
-                                value={phoneLocal}
-                                onChange={(e) => {
-                                  setPhoneLocal(e.target.value);
-                                  if (fieldErrors.phone) {
-                                    setFieldErrors((p) => ({ ...p, phone: '' }));
-                                  }
-                                }}
-                                placeholder={
-                                  countryCode === 'INTL'
-                                    ? '+XX XXX XXX XXXX'
-                                    : '5X XXX XXXX'
+                            <select
+                              id="app-emergency-relationship"
+                              value={emergencyRelationship}
+                              onChange={(e) => {
+                                setEmergencyRelationship(e.target.value);
+                                if (fieldErrors.emergency_contact_relationship) {
+                                  setFieldErrors((p) => ({
+                                    ...p,
+                                    emergency_contact_relationship: '',
+                                  }));
                                 }
-                                className="w-full border border-[#B89A62]/30 bg-[#030914] px-3 py-2.5 font-mono text-sm text-[#E8E1D2] focus:border-[#D5BD8B] focus:outline-none"
-                              />
-                            </div>
-                            {combinedPhone && (
-                              <p className="mt-1 font-mono text-[10.5px] tabular-nums text-[#83B5ED]/80">
-                                {combinedPhone}
-                              </p>
-                            )}
-                            {fieldErrors.phone && (
-                              <p className="mt-1 text-xs text-[#FCA5A5]">
-                                {fieldErrors.phone}
+                              }}
+                              className={INPUT_CLS}
+                            >
+                              <option value="">Select relationship...</option>
+                              {EMERGENCY_RELATIONSHIP_OPTIONS.map((rel) => (
+                                <option key={rel} value={rel}>
+                                  {rel}
+                                </option>
+                              ))}
+                            </select>
+                            {fieldErrors.emergency_contact_relationship && (
+                              <p className="mt-1.5 text-xs text-[#FCA5A5]">
+                                {fieldErrors.emergency_contact_relationship}
                               </p>
                             )}
                           </div>
 
-                          {/* Emergency / Guardian Contact */}
-                          <div>
-                            <label
-                              htmlFor="app-emergency"
-                              className="block font-sans text-xs font-semibold text-[#E8E1D2]"
-                            >
-                              {track === 'security'
-                                ? "6. Guardian's Phone Number"
-                                : '8. Emergency Contact'}{' '}
-                              <span className="text-[#83B5ED]">*</span>
-                            </label>
-                            <input
+                          <div className="sm:col-span-2">
+                            <CountryPhoneField
                               id="app-emergency"
-                              type={track === 'security' ? 'tel' : 'text'}
-                              value={emergencyContact}
-                              onChange={(e) => {
-                                setEmergencyContact(e.target.value);
+                              label={
+                                track === 'security'
+                                  ? "6B. Guardian's / Emergency Contact Phone Number"
+                                  : '8B. Emergency Contact Phone Number'
+                              }
+                              countryCode={emergencyCountryCode}
+                              localNumber={emergencyPhoneLocal}
+                              onCountryChange={setEmergencyCountryCode}
+                              onLocalNumberChange={(val) => {
+                                setEmergencyPhoneLocal(val);
                                 if (fieldErrors.emergency_phone) {
                                   setFieldErrors((p) => ({
                                     ...p,
@@ -1470,20 +1496,9 @@ export const PublicApplicationPage: React.FC<{
                                   }));
                                 }
                               }}
-                              placeholder={
-                                track === 'security'
-                                  ? '+966 5X XXX XXXX (Parent / Guardian)'
-                                  : 'Name, relationship, and phone number'
-                              }
-                              className={`${INPUT_CLS} ${
-                                track === 'security' ? 'font-mono' : ''
-                              }`}
+                              hint="Saudi Arabia (+966) is selected by default. Change the country code if your emergency contact uses an international number."
+                              error={fieldErrors.emergency_phone}
                             />
-                            {fieldErrors.emergency_phone && (
-                              <p className="mt-1.5 text-xs text-[#FCA5A5]">
-                                {fieldErrors.emergency_phone}
-                              </p>
-                            )}
                           </div>
                         </div>
                       </div>
@@ -1798,6 +1813,15 @@ export const PublicApplicationPage: React.FC<{
                               <dt className="text-[#E8E1D2]/55">Phone</dt>
                               <dd className="mt-0.5 font-mono tabular-nums text-[#E8E1D2]">
                                 {combinedPhone}
+                              </dd>
+                            </div>
+                            <div className="sm:col-span-2">
+                              <dt className="text-[#E8E1D2]/55">
+                                Emergency Contact
+                              </dt>
+                              <dd className="mt-0.5 font-mono tabular-nums text-[#E8E1D2]">
+                                {emergencyRelationship ? `${emergencyRelationship} · ` : ''}
+                                {combinedEmergencyPhone}
                               </dd>
                             </div>
                             <div className="sm:col-span-2">

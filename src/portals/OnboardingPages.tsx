@@ -1,37 +1,60 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Check } from 'lucide-react';
 import { apiRequest } from '../client/api';
+import { useAuth } from '../client/AuthContext';
 import { navigate } from '../client/router';
+import type { DepartmentRecord, PermissionKey, UserProfile } from '../shared/types';
 
 export const TeamMemberSignupPage: React.FC = () => {
-  const [token, setToken] = useState(() => {
-    const q = new URLSearchParams(window.location.search).get('token');
-    if (q) return q;
-    const h = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('token');
-    return h || '';
-  });
+  const { completeAuthSession } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [done, setDone] = useState<{ role: string; departmentSlug: string } | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+
+    if (password.length < 10 || password.length > 128) {
+      setError('Password must be between 10 and 128 characters.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Password and Confirm Password do not match.');
+      return;
+    }
+
     setLoading(true);
     try {
-      const resp = await apiRequest<{ role: string; departmentSlug: string }>(
-        '/api/invites/hr/claim',
-        {
-          method: 'POST',
-          skipAuth: true,
-          body: { token: token.trim(), email, password },
-        }
-      );
-      setDone(resp);
+      const resp = await apiRequest<{
+        ok: boolean;
+        token: string;
+        user: UserProfile;
+        resolvedPermissions?: Record<PermissionKey, boolean>;
+        departments?: DepartmentRecord[];
+        redirectPath?: string;
+      }>('/api/invites/hr/team-signup', {
+        method: 'POST',
+        skipAuth: true,
+        body: {
+          email: email.trim().toLowerCase(),
+          password,
+          confirmPassword,
+        },
+      });
+
+      completeAuthSession({
+        token: resp.token,
+        user: resp.user,
+        resolvedPermissions: resp.resolvedPermissions,
+        departments: resp.departments,
+      });
+
+      navigate(resp.redirectPath || '/staff');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Signup failed.');
+      setError(err instanceof Error ? err.message : 'Account registration failed.');
     } finally {
       setLoading(false);
     }
@@ -48,85 +71,104 @@ export const TeamMemberSignupPage: React.FC = () => {
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Portal Directory</span>
         </button>
+
         <p className="mt-6 font-mono text-[10px] tracking-[0.22em] text-[#B89A62] uppercase">
-          Credential Activation
+          Accepted Staff Registration
         </p>
         <h1 className="mt-1.5 font-display text-3xl text-[#F3EDE0]">
-          Accepted Staff Onboarding
+          Create Your Staff Account
         </h1>
         <p className="mt-2 font-sans text-xs leading-relaxed text-[#E8E1D2]/65">
-          Claim your non-expiring personal LIS MUN onboarding link to activate your portal and cryptographic QR pass.
+          Enter the email address you used when submitting your LISMUN application and choose a password. Your department workspace opens automatically.
         </p>
 
-        {done ? (
-          <div className="mt-6 space-y-4 border border-[#16A34A]/50 bg-[#05140E] p-5">
-            <div className="flex items-center gap-2 text-[#86EFAC]">
-              <Check className="h-4 w-4" />
-              <span className="font-mono text-xs uppercase">Account Activated</span>
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4 border-t border-[#263D59]/55 pt-5">
+          {error && (
+            <div className="border border-[#DC2626]/55 bg-[#16080D] p-3 text-xs text-[#FCA5A5]">
+              {error}
             </div>
-            <p className="font-sans text-xs text-[#E8E1D2]/85">
-              Assigned role: <strong className="font-mono">{done.role}</strong> ({done.departmentSlug}).
-            </p>
+          )}
+
+          <div>
+            <label
+              htmlFor="team-signup-email"
+              className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase"
+            >
+              Application Email Address
+            </label>
+            <input
+              id="team-signup-email"
+              required
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="portal-input mt-1.5"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="team-signup-password"
+              className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase"
+            >
+              Password (10–128 Characters)
+            </label>
+            <input
+              id="team-signup-password"
+              required
+              type="password"
+              autoComplete="new-password"
+              minLength={10}
+              maxLength={128}
+              placeholder="Create a strong password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="portal-input mt-1.5"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="team-signup-confirm"
+              className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase"
+            >
+              Confirm Password
+            </label>
+            <input
+              id="team-signup-confirm"
+              required
+              type="password"
+              autoComplete="new-password"
+              minLength={10}
+              maxLength={128}
+              placeholder="Re-enter your password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="portal-input mt-1.5"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="portal-btn-primary w-full py-3"
+          >
+            {loading ? 'Creating Staff Account...' : 'Create Account & Sign In'}
+          </button>
+
+          <p className="pt-2 text-center font-sans text-[11px] text-[#E8E1D2]/55">
+            Already registered?{' '}
             <button
               type="button"
-              onClick={() => navigate('/login')}
-              className="portal-btn-primary w-full py-2.5"
+              onClick={() => navigate('/staff-login')}
+              className="text-[#83B5ED] underline hover:text-[#D5BD8B]"
             >
-              Proceed to Sign In
+              Sign in to Staff Portal
             </button>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4 border-t border-[#263D59]/55 pt-5">
-            {error && (
-              <div className="border border-[#DC2626]/55 bg-[#16080D] p-3 text-xs text-[#FCA5A5]">
-                {error}
-              </div>
-            )}
-            <div>
-              <label className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase">
-                Invite Token (64 hex)
-              </label>
-              <input
-                required
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                className="portal-input mt-1.5 font-mono text-xs"
-              />
-            </div>
-            <div>
-              <label className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase">
-                Application Email
-              </label>
-              <input
-                required
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="portal-input mt-1.5"
-              />
-            </div>
-            <div>
-              <label className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase">
-                Password (10–128 chars)
-              </label>
-              <input
-                required
-                type="password"
-                minLength={10}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="portal-input mt-1.5"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="portal-btn-primary w-full py-3"
-            >
-              {loading ? 'Activating Account...' : 'Activate Account'}
-            </button>
-          </form>
-        )}
+          </p>
+        </form>
       </div>
     </div>
   );

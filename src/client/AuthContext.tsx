@@ -31,6 +31,12 @@ interface AuthContextValue {
     full_name: string;
     password: string;
   }) => Promise<{ user: UserProfile }>;
+  completeAuthSession: (params: {
+    token: string;
+    user: UserProfile;
+    resolvedPermissions?: Record<PermissionKey, boolean>;
+    departments?: DepartmentRecord[];
+  }) => void;
   signOut: () => Promise<void>;
   launchAndEnterTestMode: (departmentSlug: string, section?: GenderSection | null) => Promise<void>;
   launchAndEnterAccountTestMode: (userId: string) => Promise<void>;
@@ -149,6 +155,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [refreshStatusAndSession]
   );
 
+  const completeAuthSession = useCallback(
+    (params: {
+      token: string;
+      user: UserProfile;
+      resolvedPermissions?: Record<PermissionKey, boolean>;
+      departments?: DepartmentRecord[];
+    }) => {
+      setAuthTokens({ bearerToken: params.token, testSessionToken: null });
+      setUser(params.user);
+      setEffectiveActor(params.user);
+      setResolvedPermissions(params.resolvedPermissions || EMPTY_PERMS);
+      if (params.departments) {
+        setDepartments(params.departments);
+      }
+      setTestSession(null);
+      setReady(true);
+    },
+    []
+  );
+
   const signOut = useCallback(async () => {
     try {
       await apiRequest('/api/auth/logout', { method: 'POST' });
@@ -261,6 +287,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         refreshStatusAndSession,
         signIn,
         claimSuperAdmin,
+        completeAuthSession,
         signOut,
         launchAndEnterTestMode,
         launchAndEnterAccountTestMode,

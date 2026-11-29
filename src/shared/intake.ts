@@ -1,6 +1,18 @@
+import { parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js';
 import type { ConferenceApplication } from './types.ts';
 
 export const LEGAL_CONSENT_VERSION = '2026-11-26';
+
+export const EMERGENCY_RELATIONSHIP_OPTIONS = [
+  'Parent / Guardian',
+  'Sibling',
+  'Grandparent',
+  'Aunt / Uncle',
+  'Other Relative',
+  'Other',
+] as const;
+
+export type EmergencyRelationshipOption = (typeof EMERGENCY_RELATIONSHIP_OPTIONS)[number];
 
 export const GRADE_OPTIONS = [
   '9th Grade',
@@ -346,6 +358,52 @@ export function parseYesNo(value: string | null | undefined): 'Yes' | 'No' | '' 
   return '';
 }
 
+export function parseAndNormalizePhone(
+  rawPhone: string | null | undefined,
+  defaultCountry = 'SA'
+): { valid: boolean; e164: string; country?: string; error?: string } {
+  const trimmed = String(rawPhone ?? '').trim();
+  if (!trimmed) {
+    return {
+      valid: false,
+      e164: '',
+      error: 'Phone number is required.',
+    };
+  }
+
+  let candidate = trimmed;
+  if (!candidate.startsWith('+') && candidate.startsWith('00')) {
+    candidate = `+${candidate.slice(2)}`;
+  }
+
+  const hasCountryPrefix = candidate.startsWith('+');
+  const useCountry =
+    !hasCountryPrefix && defaultCountry && defaultCountry !== 'INTL'
+      ? (defaultCountry as CountryCode)
+      : undefined;
+
+  const parsed = useCountry
+    ? parsePhoneNumberFromString(candidate, useCountry)
+    : parsePhoneNumberFromString(hasCountryPrefix ? candidate : `+${candidate}`);
+
+  if (!parsed || !parsed.isValid()) {
+    return {
+      valid: false,
+      e164: '',
+      error:
+        defaultCountry === 'SA'
+          ? 'Enter a valid international phone number (e.g. +966 5X XXX XXXX).'
+          : 'Enter a valid international phone number with country code.',
+    };
+  }
+
+  return {
+    valid: true,
+    e164: parsed.number,
+    country: parsed.country,
+  };
+}
+
 export interface TeamIntakePayload {
   intake_version?: number;
   track: 'security' | 'media' | 'press' | 'volunteers';
@@ -353,7 +411,10 @@ export interface TeamIntakePayload {
   applicant_name: string;
   email: string;
   phone: string;
+  phone_country?: string;
   emergency_phone: string;
+  emergency_phone_country?: string;
+  emergency_contact_relationship?: string;
   institution: string;
   grade_or_year: string;
   birth_date?: string;
@@ -380,7 +441,10 @@ export interface ChairIntakePayload {
   grade_or_year: string;
   institution: string;
   phone: string;
+  phone_country?: string;
   emergency_phone: string;
+  emergency_phone_country?: string;
+  emergency_contact_relationship?: string;
   experience: string;
   committee_preferences?: string;
   statement: string;
@@ -400,10 +464,13 @@ export function validateGeneralInfoFields(
     grade_or_year?: string;
     institution?: string;
     phone?: string;
+    phone_country?: string;
     emergency_phone?: string;
+    emergency_phone_country?: string;
+    emergency_contact_relationship?: string;
     experience?: string;
   },
-  options: { strictV2?: boolean; track?: string } = {}
+  options: { strictV2?: boolean; track?: string; requireEmergencyRelationship?: boolean } = {}
 ): Record<string, string> {
   const errors: Record<string, string> = {};
   const strict = Boolean(options.strictV2);
@@ -454,21 +521,33 @@ export function validateGeneralInfoFields(
     errors.institution = 'Full school name is required (please avoid abbreviations).';
   }
 
-  if (String(input.phone ?? '').replace(/\D/g, '').length < 7) {
-    errors.phone = 'Valid phone number with country code is required.';
+  const phoneCheck = parseAndNormalizePhone(input.phone, input.phone_country || 'SA');
+  if (!phoneCheck.valid) {
+    errors.phone = phoneCheck.error || 'Valid phone number with country code is required.';
   }
 
-  const emergencyRaw = String(input.emergency_phone ?? '').trim();
-  if (isSecurity) {
-    if (emergencyRaw.replace(/\D/g, '').length < 7) {
-      errors.emergency_phone = "A valid guardian's phone number is required.";
+  const emergencyPhoneCheck = parseAndNormalizePhone(
+    input.emergency_phone,
+    input.emergency_phone_country || 'SA'
+  );
+  if (!emergencyPhoneCheck.valid) {
+    errors.emergency_phone =
+      emergencyPhoneCheck.error || 'Valid emergency contact phone number is required.';
+  }
+
+  const relRaw = String(input.emergency_contact_relationship ?? '').trim();
+  if (
+    options.requireEmergencyRelationship ||
+    relRaw.length > 0
+  ) {
+    if (
+      !EMERGENCY_RELATIONSHIP_OPTIONS.includes(
+        relRaw as EmergencyRelationshipOption
+      )
+    ) {
+      errors.emergency_contact_relationship =
+        'Please select how the emergency contact is related to you.';
     }
-  } else if (strict) {
-    if (emergencyRaw.length < 5) {
-      errors.emergency_phone = 'Please provide an emergency contact.';
-    }
-  } else if (emergencyRaw.replace(/\D/g, '').length < 7) {
-    errors.emergency_phone = 'Valid emergency/guardian phone number is required.';
   }
 
   if (strict || isSecurity) {
@@ -493,6 +572,7 @@ export function validateTeamIntakePayload(
   const errors: Record<string, string> = validateGeneralInfoFields(payload, {
     strictV2,
     track: payload.track,
+    requireEmergencyRelationship: true,
   });
 
   if (!payload.track || !['security', 'media', 'press', 'volunteers'].includes(payload.track)) {

@@ -26,9 +26,9 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../client/api';
 import { useAuth } from '../client/AuthContext';
-import { saveLocalFailedEmail } from '../client/failedEmailHelpers';
 import { navigate } from '../client/router';
 import { DashboardShell, type ShellNavItem } from '../client/components/DashboardShell';
+import { SecureAttachmentGallery } from '../client/components/SecureAttachmentGallery';
 import {
   ConfirmDialog,
   EmptyState,
@@ -53,6 +53,7 @@ import {
   ALL_PERMISSION_KEYS,
   CORE_DEPARTMENTS,
   formatDecisionByLabel,
+  formatDepartmentDisplayName,
   hasPermission,
   isSectionedDepartment,
 } from '../shared/permissions';
@@ -216,13 +217,6 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
   const [spoofAdminId, setSpoofAdminId] = useState('');
   const [spoofNotes, setSpoofNotes] = useState('');
   const [deleteAppTarget, setDeleteAppTarget] = useState<ConferenceApplication | null>(null);
-  const [batchSelectedIds, setBatchSelectedIds] = useState<string[]>([]);
-  const [issuedInviteUrls, setIssuedInviteUrls] = useState<Record<string, string>>({});
-  const [certPreview, setCertPreview] = useState<{
-    fileName: string;
-    mimeType: string;
-    url: string;
-  } | null>(null);
 
   // Account creation form
   const [newAccEmail, setNewAccEmail] = useState('');
@@ -383,43 +377,6 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
     }
   };
 
-  const sendDecisionEmail = async (
-    app: ConferenceApplication,
-    method: 'resend' | 'gmail_oauth'
-  ) => {
-    try {
-      const res = await apiRequest<{ ok: boolean; error?: string }>('/api/emails/application-send', {
-        method: 'POST',
-        body: {
-          application_id: app.id,
-          decision: app.status,
-          method,
-        },
-      });
-      if (res.ok) {
-        addToast(`Decision email dispatched via ${method}.`, 'success');
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Send failed';
-      saveLocalFailedEmail({
-        key: `${app.id}|${app.status}`,
-        deliveryId: null,
-        applicationId: app.id,
-        applicantType: app.application_type,
-        recipientName: app.applicant_name,
-        recipientEmail: app.email,
-        departmentSlug: app.department_slug,
-        emailType: app.status === 'accepted' ? 'acceptance' : app.status === 'rejected' ? 'rejection' : app.status,
-        subject: `LIS MUN — Application ${app.status}`,
-        bodyText: `Dear ${app.applicant_name},\n\nYour LIS MUN application status has been updated to: ${app.status}.\n`,
-        errorMessage: msg,
-        attemptCount: 1,
-        failedAt: new Date().toISOString(),
-      });
-      addToast(`Send failed (${msg}). Saved to Failed-to-Send Gmail recovery queue.`, 'error');
-    }
-  };
-
   const handleOverride = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!overrideTarget) return;
@@ -471,51 +428,34 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
     }
   };
 
-  const issueSingleInvite = async (appId: string) => {
-    try {
-      const res = await apiRequest<{ inviteUrl: string }>('/api/invites/hr/create', {
-        method: 'POST',
-        body: { application_id: appId },
-      });
-      const full = `${window.location.origin}${res.inviteUrl}`;
-      setIssuedInviteUrls((p) => ({ ...p, [appId]: full }));
-      addToast('Non-expiring HR signup link generated.', 'success');
-    } catch (err) {
-      addToast(err instanceof Error ? err.message : 'Invite creation failed.', 'error');
-    }
-  };
-
-  const issueBatchInvites = async () => {
-    if (batchSelectedIds.length === 0) return;
-    try {
-      const res = await apiRequest<{
-        results: Array<{ applicationId: string; inviteUrl?: string }>;
-      }>('/api/invites/hr/create-batch', {
-        method: 'POST',
-        body: { application_ids: batchSelectedIds.slice(0, 25) },
-      });
-      const next: Record<string, string> = {};
-      for (const r of res.results || []) {
-        if (r.inviteUrl) next[r.applicationId] = `${window.location.origin}${r.inviteUrl}`;
-      }
-      setIssuedInviteUrls((p) => ({ ...p, ...next }));
-      setBatchSelectedIds([]);
-      addToast(`Generated ${Object.keys(next).length} batch signup links.`, 'success');
-    } catch (err) {
-      addToast(err instanceof Error ? err.message : 'Batch invite failed.', 'error');
-    }
-  };
-
   const exportApplicationsCsv = () => {
-    const header = ['Code', 'Name', 'Email', 'Type', 'Department', 'Gender', 'Status', 'HeadRec', 'DecisionBy'];
+    const header = [
+      'Code',
+      'Name',
+      'Email',
+      'Phone',
+      'EmergencyPhone',
+      'EmergencyRelationship',
+      'Type',
+      'Department',
+      'Gender',
+      'Status',
+      'AccountRegistered',
+      'HeadRec',
+      'DecisionBy',
+    ];
     const rows = apps.map((a) => [
       a.application_code,
       `"${a.applicant_name.replace(/"/g, '""')}"`,
       a.email,
+      a.phone || '',
+      a.emergency_phone || '',
+      a.emergency_contact_relationship || '',
       a.application_type,
-      a.department_slug,
+      formatDepartmentDisplayName(a.application_type, a.position),
       a.gender || '',
       a.status,
+      a.status === 'accepted' ? (a.has_registered_account ? 'Registered' : 'Not Registered') : '',
       a.head_recommendation || '',
       formatDecisionByLabel(a.status, a.decision_by_name),
     ]);
@@ -695,18 +635,7 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                 subtitle={
                   activeTab === 'recommendations'
                     ? 'Applicants carrying Department Head recommendations queued for final Secretariat adjudication.'
-                    : 'Inspect dossiers, record Stage 2 decisions, dispatch credentials, and manage non-expiring staff signup links.'
-                }
-                actions={
-                  batchSelectedIds.length > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => void issueBatchInvites()}
-                      className="portal-btn-primary"
-                    >
-                      Create Batch Signup Links ({batchSelectedIds.length})
-                    </button>
-                  ) : undefined
+                    : 'Inspect applicant dossiers, uploaded attachments, emergency contacts, Stage 2 decisions, and staff registration status.'
                 }
               />
 
@@ -755,27 +684,6 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                 </div>
               )}
 
-              {Object.keys(issuedInviteUrls).length > 0 && (
-                <div className="portal-surface-editorial p-4">
-                  <p className="font-mono text-[10px] tracking-[0.18em] text-[#86EFAC] uppercase">
-                    Issued Non-Expiring Signup Links ({Object.keys(issuedInviteUrls).length})
-                  </p>
-                  <div className="mt-2 space-y-1.5 font-mono text-[11px] text-[#E8E1D2]/85">
-                    {Object.entries(issuedInviteUrls).map(([id, link]) => {
-                      const holder = apps.find((x) => x.id === id);
-                      return (
-                        <div key={id} className="flex flex-wrap items-center justify-between gap-2 break-all border-b border-[#263D59]/35 pb-1.5 last:border-b-0 last:pb-0">
-                          <span className="text-[#D5BD8B]">
-                            {holder?.applicant_name || id}:
-                          </span>
-                          <span>{link}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
               {tableRows.length === 0 ? (
                 <EmptyState
                   title="No Applications Matching Filter"
@@ -786,31 +694,19 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                   <table className="w-full text-left font-sans text-xs">
                     <thead className="border-b border-[#263D59]/75 bg-[#040B18]/90 font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
                       <tr>
-                        <th className="px-4 py-3">Batch</th>
                         <th className="px-4 py-3">Applicant</th>
-                        <th className="px-4 py-3">Track</th>
+                        <th className="px-4 py-3">Department</th>
                         <th className="px-4 py-3">Head Rec</th>
                         <th className="px-4 py-3">Status &amp; Decision Maker</th>
+                        <th className="px-4 py-3">Account</th>
                         <th className="px-4 py-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#263D59]/45">
-                      {tableRows.map((a) => (
+                      {tableRows.map((a) => {
+                        const isStaffTrack = !['delegate', 'chair'].includes(a.application_type);
+                        return (
                         <tr key={a.id} className="transition-colors hover:bg-[#040B18]/70">
-                          <td className="px-4 py-3 align-top">
-                            {a.status === 'accepted' && !['delegate', 'chair'].includes(a.application_type) && (
-                              <input
-                                type="checkbox"
-                                checked={batchSelectedIds.includes(a.id)}
-                                onChange={(e) =>
-                                  setBatchSelectedIds((p) =>
-                                    e.target.checked ? [...p, a.id] : p.filter((x) => x !== a.id)
-                                  )
-                                }
-                                className="mt-1 h-3.5 w-3.5 accent-[#D5BD8B]"
-                              />
-                            )}
-                          </td>
                           <td className="px-4 py-3">
                             <p className="font-medium text-[#F3EDE0]">{a.applicant_name}</p>
                             <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[#E8E1D2]/58">
@@ -825,7 +721,7 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                           </td>
                           <td className="px-4 py-3">
                             <StatusLabel
-                              status={`${a.application_type}${a.gender ? ` · ${a.gender}` : ''}`}
+                              status={`${formatDepartmentDisplayName(a.application_type, a.position)}${a.gender ? ` · ${a.gender}` : ''}`}
                               tone="gold"
                             />
                           </td>
@@ -849,6 +745,16 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                               <p className="mt-1 font-mono text-[10px] text-[#E8E1D2]/60">
                                 {formatDecisionByLabel(a.status, a.decision_by_name)}
                               </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            {a.status === 'accepted' && isStaffTrack ? (
+                              <StatusLabel
+                                status={a.has_registered_account ? 'Registered' : 'Not Registered'}
+                                tone={a.has_registered_account ? 'green' : 'amber'}
+                              />
+                            ) : (
+                              <span className="font-mono text-[10px] text-[#E8E1D2]/38">—</span>
                             )}
                           </td>
                           <td className="px-4 py-3">
@@ -895,7 +801,8 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                             </div>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -1800,14 +1707,22 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
             <div className="flex items-start justify-between gap-4 border-b border-[#263D59]/70 pb-4">
               <div>
                 <p className="font-mono text-[10px] tracking-[0.2em] text-[#B89A62] uppercase">
-                  {selectedApp.application_code} · {selectedApp.application_type}
+                  {selectedApp.application_code} ·{' '}
+                  {formatDepartmentDisplayName(selectedApp.application_type, selectedApp.position)}
                 </p>
                 <h2 className="mt-1 font-display text-3xl font-medium text-[#F3EDE0]">
                   {selectedApp.applicant_name}
                 </h2>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2">
                 <StatusLabel status={selectedApp.status} />
+                {selectedApp.status === 'accepted' &&
+                  !['delegate', 'chair'].includes(selectedApp.application_type) && (
+                    <StatusLabel
+                      status={selectedApp.has_registered_account ? 'Registered' : 'Not Registered'}
+                      tone={selectedApp.has_registered_account ? 'green' : 'amber'}
+                    />
+                  )}
                 <button
                   type="button"
                   onClick={() => setSelectedApp(null)}
@@ -1834,9 +1749,15 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                     <span className="font-mono text-[10px] text-[#B89A62] uppercase">
                       {selectedApp.application_type === 'security'
                         ? "Guardian's Phone: "
-                        : 'Emergency Contact: '}
+                        : 'Emergency Phone: '}
                     </span>
-                    {selectedApp.emergency_phone || 'N/A'}
+                    <span className="font-mono">{selectedApp.emergency_phone || 'N/A'}</span>
+                  </p>
+                  <p>
+                    <span className="font-mono text-[10px] text-[#B89A62] uppercase">
+                      Emergency Relationship:{' '}
+                    </span>
+                    <span>{selectedApp.emergency_contact_relationship || 'Not specified'}</span>
                   </p>
                   <p>
                     <span className="font-mono text-[10px] text-[#B89A62] uppercase">Gender / Division: </span>
@@ -1844,6 +1765,10 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                   </p>
                 </div>
                 <div className="space-y-1.5 p-3.5">
+                  <p>
+                    <span className="font-mono text-[10px] text-[#B89A62] uppercase">Department: </span>
+                    {formatDepartmentDisplayName(selectedApp.application_type, selectedApp.position)}
+                  </p>
                   <p>
                     <span className="font-mono text-[10px] text-[#B89A62] uppercase">Birth Date / Age: </span>
                     <span className="font-mono">
@@ -1861,7 +1786,8 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                   </p>
                   <p>
                     <span className="font-mono text-[10px] text-[#B89A62] uppercase">Target Role: </span>
-                    {selectedApp.position || selectedApp.application_type}
+                    {selectedApp.position ||
+                      formatDepartmentDisplayName(selectedApp.application_type, selectedApp.position)}
                   </p>
                 </div>
               </div>
@@ -1927,40 +1853,10 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
               )}
 
               {Array.isArray(selectedApp.attachments) && selectedApp.attachments.length > 0 && (
-                <div className="space-y-2">
-                  <p className="font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
-                    Uploaded Certificates &amp; Attachments ({selectedApp.attachments.length})
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {selectedApp.attachments.map((att) => (
-                      <button
-                        key={att.id}
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            const r = await apiRequest<{ signedUrl: string }>(
-                              `/api/applications/${selectedApp.id}/sign-attachment`,
-                              { method: 'POST', body: { storage_key: att.storage_key } }
-                            );
-                            setCertPreview({
-                              fileName: att.file_name,
-                              mimeType: att.mime_type,
-                              url: r.signedUrl,
-                            });
-                          } catch (err) {
-                            addToast(err instanceof Error ? err.message : 'Unable to open certificate.', 'error');
-                          }
-                        }}
-                        className="portal-btn-secondary py-1.5 text-[11px]"
-                      >
-                        <Download className="h-3 w-3" />
-                        <span>
-                          {att.file_name} ({Math.max(1, Math.round((att.size_bytes || 0) / 1024))} KB)
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <SecureAttachmentGallery
+                  applicationId={selectedApp.id}
+                  attachments={selectedApp.attachments}
+                />
               )}
 
               <div>
@@ -1998,40 +1894,7 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                 >
                   Reject
                 </button>
-                {['accepted', 'rejected', 'waitlisted'].includes(selectedApp.status) && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => void sendDecisionEmail(selectedApp, 'resend')}
-                      className="portal-btn-primary"
-                    >
-                      Send via Resend
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void sendDecisionEmail(selectedApp, 'gmail_oauth')}
-                      className="portal-btn-secondary"
-                    >
-                      Send via Gmail
-                    </button>
-                  </>
-                )}
-                {selectedApp.status === 'accepted' && !['delegate', 'chair'].includes(selectedApp.application_type) && (
-                  <button
-                    type="button"
-                    onClick={() => void issueSingleInvite(selectedApp.id)}
-                    className="portal-btn-primary"
-                  >
-                    Create Signup Link
-                  </button>
-                )}
               </div>
-
-              {issuedInviteUrls[selectedApp.id] && (
-                <p className="break-all border border-[#16A34A]/55 bg-[#05130D] p-3 font-mono text-[11px] text-[#86EFAC]">
-                  {issuedInviteUrls[selectedApp.id]}
-                </p>
-              )}
             </div>
             </div>
           </div>,
@@ -2177,62 +2040,6 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
         onConfirm={() => void handleDeleteApp()}
       />
 
-      {certPreview &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="portal-app-shell wm-admin fixed inset-0 z-[90] flex items-center justify-center !bg-[#02060E]/90 p-4 backdrop-blur-sm"
-            onClick={() => setCertPreview(null)}
-          >
-            <div
-              className="portal-modal-enter flex max-h-[90vh] w-full max-w-3xl flex-col border border-[#9eb8da]/35 bg-[#09182b] p-5"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between gap-3 border-b border-[#9eb8da]/20 pb-3">
-                <div>
-                  <p className="font-mono text-[10px] tracking-[0.14em] text-[#83b5ed] uppercase">
-                    Certificate Preview
-                  </p>
-                  <p className="font-sans text-sm font-semibold text-[#edf3fb]">{certPreview.fileName}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <a
-                    href={certPreview.url}
-                    download={certPreview.fileName}
-                    className="portal-btn-primary py-1.5 text-[10px]"
-                  >
-                    <Download className="h-3 w-3" />
-                    <span>Download</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => setCertPreview(null)}
-                    className="portal-btn-secondary py-1.5 text-[10px]"
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
-              <div className="mt-4 flex-1 overflow-auto bg-[#07111f] p-2">
-                {certPreview.mimeType.startsWith('image/') ? (
-                  <img
-                    src={certPreview.url}
-                    alt={certPreview.fileName}
-                    className="mx-auto max-h-[70vh] object-contain"
-                  />
-                ) : (
-                  <iframe
-                    title={certPreview.fileName}
-                    src={certPreview.url}
-                    className="h-[70vh] w-full border-0"
-                  />
-                )}
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
     </DashboardShell>
   );
 };

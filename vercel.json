@@ -27,7 +27,7 @@
       ]
     },
     {
-      "source": "/(admin|super-admin|head|eb|staff|portal|login|super-admin-login|admin-login|head-login|eb-login|security-login|staff-login|setup|pass|scanner|scanner-desk|team-signup|signup|eb-signup|account-setup|head-setup|preview)(.*)",
+      "source": "/(admin|super-admin|head|eb|staff|security|volunteer|media|press|portal|login|super-admin-login|admin-login|head-login|eb-login|security-login|staff-login|setup|pass|scanner|scanner-desk|team-signup|signup|eb-signup|account-setup|head-setup|preview)(.*)",
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
       ]

@@ -12,10 +12,10 @@ let migrationPromise: Promise<boolean> | null = null;
 export const DEFAULT_EMAIL_TEMPLATES = [
   {
     template_key: 'acceptance',
-    name: 'Staff & Delegate Acceptance',
-    subject: 'LIS MUN — Application Accepted ({department})',
+    name: 'Staff Account Registration',
+    subject: 'LISMUN — Staff Account Registration',
     body_text:
-      'Dear {name},\n\nCongratulations — your application to Leadership International School MUN ({department}) has been accepted.\n\nComplete your conference portal onboarding using your personal setup link below:\n{{signup_link}}\n\nWarm regards,\nLIS MUN Secretariat',
+      'Dear {name},\n\nCongratulations — your application to Leadership International School Model United Nations (LISMUN) for the {department} department has been accepted.\n\nPlease complete your staff account registration at the link below using the same email address you used when submitting your application:\nhttps://lismun.vercel.app/team-signup\n\nWarm regards,\nLISMUN Secretariat',
   },
   {
     template_key: 'rejection',

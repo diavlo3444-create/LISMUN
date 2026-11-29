@@ -178,6 +178,7 @@ export interface ConferenceApplication {
   email: string;
   phone: string | null;
   emergency_phone: string | null;
+  emergency_contact_relationship?: string | null;
   gender: GenderSection | null;
   institution: string | null;
   grade_or_year: string | null;
@@ -208,6 +209,8 @@ export interface ConferenceApplication {
   terms_accepted: boolean;
   legal_consent_version: string;
   consent_accepted_at: string;
+  has_registered_account?: boolean;
+  registered_at?: string | null;
   // Isolated confidential medical fields (stripped unless authorized)
   medical_has_conditions?: boolean | null;
   medical_details?: string | null;
@@ -341,3 +344,46 @@ export interface SystemStatusResponse {
   gmailConnectedAt: string | null;
   legalConsentVersion: string;
 }
+
+export type EmailTargetDepartment = 'all' | 'security' | 'volunteers' | 'media' | 'press';
+
+export interface SimpleEmailRecipientPreview {
+  id: string;
+  name: string;
+  email: string;
+  department: string;
+  departmentKey: 'security' | 'volunteers' | 'media' | 'press';
+}
+
+export interface SimpleEmailGroupSummary {
+  key: EmailTargetDepartment;
+  label: string;
+  totalAccepted: number;
+  readyToSend: number;
+  alreadyRegistered: number;
+  alreadySent: number;
+  invalidEmail: number;
+}
+
+export interface SimpleEmailHistoryItem {
+  id: string;
+  recipient_name: string;
+  recipient_email: string;
+  department: string;
+  status: 'sent' | 'failed' | 'queued';
+  error_message: string | null;
+  sent_at: string | null;
+  created_at: string;
+}
+
+export interface SimpleEmailOverviewResponse {
+  resendConfigured: boolean;
+  senderFromConfigured: boolean;
+  signupUrl: string;
+  templateSubject: string;
+  templateBodyPreview: string;
+  groups: SimpleEmailGroupSummary[];
+  readyRecipients: SimpleEmailRecipientPreview[];
+  history: SimpleEmailHistoryItem[];
+}
+
