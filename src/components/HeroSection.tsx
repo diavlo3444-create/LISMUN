@@ -16,7 +16,7 @@ interface HeroSectionProps {
   introRunId: number;
   onIntroComplete: () => void;
   onNavigate: (sectionId: AtlasSectionId) => void;
-  onOpenRegistration: () => void;
+  onApply: () => void;
 }
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
@@ -24,7 +24,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   introRunId,
   onIntroComplete,
   onNavigate,
-  onOpenRegistration,
+  onApply,
 }) => {
   const sectionRef = useRef<HTMLElement>(null);
   const headlineLine1Ref = useRef<HTMLSpanElement>(null);
@@ -142,10 +142,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             >
               <button
                 type="button"
-                onClick={onOpenRegistration}
+                onClick={onApply}
                 className="atlas-btn-gold inline-flex items-center gap-3 bg-[#071426] px-6 py-3.5 font-sans text-xs font-medium tracking-[0.18em] text-[#E8E1D2] uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
               >
-                <span>Begin Registration</span>
+                <span>Apply for Team</span>
                 <ArrowRight className="atlas-btn-arrow h-4 w-4 text-[#D5BD8B]" />
               </button>
 
@@ -187,7 +187,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 introComplete={introComplete}
                 introRunId={introRunId}
                 onIntroComplete={onIntroComplete}
-                onOpenRegistration={onOpenRegistration}
+                onApply={onApply}
               />
             </div>
           </div>

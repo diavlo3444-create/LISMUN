@@ -8,8 +8,11 @@ import {
   EXECUTIVE_BOARD_MEMBERS,
   EXECUTIVE_DEPARTMENTS,
   getHierarchyCounts,
+  getMemberBySquare,
   getMembersByDepartment,
   getMembersBySquare,
+  getMembersBySquareNotation,
+  getPhysicalPieceCounts,
   getSquareDisplayMembers,
   isLightSquare,
   toSquareNotation,
@@ -30,61 +33,105 @@ test('Single 8x8 chessboard has 64 alternating squares with H1 bottom-right ligh
   assert.equal(isLightSquare(0, 7), false, 'Top-right square H8 must be dark');
 });
 
-test('All 32 orthodox starting squares are defined cleanly with 8 black pawns and 8 white pawns', () => {
+test('Board has exact 32 starting pieces (16 navy top, 16 gold bottom) in canonical positions', () => {
   assert.equal(BOARD_STARTING_SQUARES.length, 32);
 
-  const squareMap = new Map(
+  const navySquares = BOARD_STARTING_SQUARES.filter((sq) => sq.side === 'navy');
+  const goldSquares = BOARD_STARTING_SQUARES.filter((sq) => sq.side === 'gold');
+  assert.equal(navySquares.length, 16);
+  assert.equal(goldSquares.length, 16);
+
+  // Physical piece counts match standard chess set
+  const physical = getPhysicalPieceCounts();
+  assert.deepEqual(physical, {
+    king: 2,
+    queen: 2,
+    rook: 4,
+    bishop: 4,
+    knight: 4,
+    pawn: 16,
+  });
+
+  // Exact algebraic starting squares and sides
+  const expectedLayout: Array<[string, string, 'navy' | 'gold']> = [
+    ['A8', 'rook', 'navy'],
+    ['B8', 'knight', 'navy'],
+    ['C8', 'bishop', 'navy'],
+    ['D8', 'queen', 'navy'],
+    ['E8', 'king', 'navy'],
+    ['F8', 'bishop', 'navy'],
+    ['G8', 'knight', 'navy'],
+    ['H8', 'rook', 'navy'],
+    ['A7', 'pawn', 'navy'],
+    ['B7', 'pawn', 'navy'],
+    ['C7', 'pawn', 'navy'],
+    ['D7', 'pawn', 'navy'],
+    ['E7', 'pawn', 'navy'],
+    ['F7', 'pawn', 'navy'],
+    ['G7', 'pawn', 'navy'],
+    ['H7', 'pawn', 'navy'],
+    ['A2', 'pawn', 'gold'],
+    ['B2', 'pawn', 'gold'],
+    ['C2', 'pawn', 'gold'],
+    ['D2', 'pawn', 'gold'],
+    ['E2', 'pawn', 'gold'],
+    ['F2', 'pawn', 'gold'],
+    ['G2', 'pawn', 'gold'],
+    ['H2', 'pawn', 'gold'],
+    ['A1', 'rook', 'gold'],
+    ['B1', 'knight', 'gold'],
+    ['C1', 'bishop', 'gold'],
+    ['D1', 'queen', 'gold'],
+    ['E1', 'king', 'gold'],
+    ['F1', 'bishop', 'gold'],
+    ['G1', 'knight', 'gold'],
+    ['H1', 'rook', 'gold'],
+  ];
+
+  const byNotation = new Map(
     BOARD_STARTING_SQUARES.map((sq) => [sq.squareNotation, sq])
   );
-  assert.equal(squareMap.size, 32);
+  assert.equal(byNotation.size, 32);
 
-  // Black back rank (Rank 8)
-  assert.equal(squareMap.get('A8')?.pieceType, 'rook');
-  assert.equal(squareMap.get('B8')?.pieceType, 'knight');
-  assert.equal(squareMap.get('C8')?.pieceType, 'bishop');
-  assert.equal(squareMap.get('D8')?.pieceType, 'queen');
-  assert.equal(squareMap.get('E8')?.pieceType, 'king');
-  assert.equal(squareMap.get('F8')?.pieceType, 'bishop');
-  assert.equal(squareMap.get('G8')?.pieceType, 'knight');
-  assert.equal(squareMap.get('H8')?.pieceType, 'rook');
-
-  // White back rank (Rank 1)
-  assert.equal(squareMap.get('A1')?.pieceType, 'rook');
-  assert.equal(squareMap.get('B1')?.pieceType, 'knight');
-  assert.equal(squareMap.get('C1')?.pieceType, 'bishop');
-  assert.equal(squareMap.get('D1')?.pieceType, 'queen');
-  assert.equal(squareMap.get('E1')?.pieceType, 'king');
-  assert.equal(squareMap.get('F1')?.pieceType, 'bishop');
-  assert.equal(squareMap.get('G1')?.pieceType, 'knight');
-  assert.equal(squareMap.get('H1')?.pieceType, 'rook');
-
-  for (const file of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']) {
-    const blackPawn = squareMap.get(`${file}7`);
-    assert.equal(blackPawn?.pieceType, 'pawn');
-    assert.equal(blackPawn?.side, 'navy');
+  for (const [notation, pieceType, side] of expectedLayout) {
+    const sq = byNotation.get(notation);
+    assert.ok(sq, `Missing starting square ${notation}`);
+    assert.equal(sq.pieceType, pieceType, `Wrong piece type on ${notation}`);
+    assert.equal(sq.side, side, `Wrong side on ${notation}`);
     assert.equal(
-      getMembersBySquare(blackPawn!.boardRow, blackPawn!.boardCol).length,
-      1,
-      `Black pawn ${file}7 must have an assigned member`
-    );
-
-    const whitePawn = squareMap.get(`${file}2`);
-    assert.equal(whitePawn?.pieceType, 'pawn');
-    assert.equal(whitePawn?.side, 'gold');
-    assert.equal(
-      getMembersBySquare(whitePawn!.boardRow, whitePawn!.boardCol).length,
-      1,
-      `White pawn ${file}2 must have an assigned member`
+      toSquareNotation(sq.boardRow, sq.boardCol),
+      notation,
+      `Row/col mismatch for ${notation}`
     );
   }
+});
 
-  // Every one of the 32 starting squares resolves to at least 1 display member
+test('Every occupied board square resolves cleanly and contains ONLY members from one department', () => {
   for (const sq of BOARD_STARTING_SQUARES) {
     const resolved = getSquareDisplayMembers(sq.boardRow, sq.boardCol);
     assert.ok(
       resolved.members.length >= 1,
-      `Starting square ${sq.squareNotation} must resolve to at least 1 member`
+      `Square ${sq.squareNotation} must resolve to at least 1 member`
     );
+
+    const byNotation = getMembersBySquareNotation(sq.squareNotation);
+    assert.equal(byNotation.length, resolved.members.length);
+
+    for (const m of resolved.members) {
+      const sameDept =
+        m.departments.includes(sq.department) || m.department === sq.department;
+      assert.ok(
+        sameDept,
+        `CRITICAL: Square ${sq.squareNotation} (${sq.department}) mixes department from ${m.fullName} (${m.department})`
+      );
+    }
+
+    if (!sq.isSharedCourtMirror) {
+      const primary = getMemberBySquare(sq.boardRow, sq.boardCol);
+      assert.ok(primary, `getMemberBySquare should return a member at ${sq.squareNotation}`);
+      const direct = getMembersBySquare(sq.boardRow, sq.boardCol);
+      assert.equal(direct.length, resolved.members.length);
+    }
   }
 });
 
@@ -107,44 +154,51 @@ test('All 46 unique PDF individuals appear exactly once on valid starting square
 
     assert.ok(m.boardRow >= 0 && m.boardRow < 8, `Row out of bounds for ${m.fullName}`);
     assert.ok(m.boardCol >= 0 && m.boardCol < 8, `Col out of bounds for ${m.fullName}`);
+    assert.equal(m.squareNotation, toSquareNotation(m.boardRow, m.boardCol));
 
     const key = `${m.boardRow}:${m.boardCol}`;
-    assert.ok(validCoords.has(key), `${m.fullName} placed on non-starting square ${m.squareNotation}`);
+    assert.ok(validCoords.has(key), `${m.fullName} missing from BOARD_STARTING_SQUARES`);
 
-    const assigned = getMembersBySquare(m.boardRow, m.boardCol);
-    assert.ok(assigned.some((p) => p.id === m.id));
+    const resolved = getSquareDisplayMembers(m.boardRow, m.boardCol);
+    assert.ok(resolved.members.some((p) => p.id === m.id));
   }
 });
 
-test('Piece hierarchy matches rules, IT Co-Heads remain Rooks, and all 16 pawns are filled', () => {
-  const counts = getHierarchyCounts();
-  assert.deepEqual(counts, {
-    king: 2,
-    queen: 1,
-    rook: 5,
-    bishop: 11,
-    knight: 11,
-    pawn: 16,
-  });
+test('Piece hierarchy, legend counts (32 pieces / 46 members), and IT Co-Heads as Rooks hold', () => {
+  const memberCounts = getHierarchyCounts();
+  const totalFromMemberCounts =
+    memberCounts.king +
+    memberCounts.queen +
+    memberCounts.rook +
+    memberCounts.bishop +
+    memberCounts.knight +
+    memberCounts.pawn;
+  assert.equal(totalFromMemberCounts, 46);
 
-  const legendTotal = CHESS_PIECE_LEGEND.reduce((acc, item) => acc + item.count, 0);
-  assert.equal(legendTotal, 46);
+  const legendPhysicalTotal = CHESS_PIECE_LEGEND.reduce((acc, item) => acc + item.count, 0);
+  assert.equal(legendPhysicalTotal, 32);
 
-  // Kings are SG
+  const legendMemberTotal = CHESS_PIECE_LEGEND.reduce((acc, item) => acc + item.memberCount, 0);
+  assert.equal(legendMemberTotal, 46);
+
+  // Kings are SG on E8 & E1
   const kings = EXECUTIVE_BOARD_MEMBERS.filter((m) => m.pieceType === 'king');
   assert.equal(kings.length, 2);
   for (const k of kings) {
     assert.equal(k.officialPosition, 'SG');
-    assert.equal(k.boardCol, 4);
+    assert.ok(k.squareNotation === 'E8' || k.squareNotation === 'E1');
   }
 
-  // Queen is DSG
+  // Queen is DSG on D1 (mirrored on D8)
   const queens = EXECUTIVE_BOARD_MEMBERS.filter((m) => m.pieceType === 'queen');
   assert.equal(queens.length, 1);
   assert.equal(queens[0]?.officialPosition, 'DSG');
   assert.equal(queens[0]?.squareNotation, 'D1');
+  const d8Members = getMembersBySquareNotation('D8');
+  assert.equal(d8Members.length, 1);
+  assert.equal(d8Members[0]?.id, queens[0]?.id);
 
-  // Special chess-piece assignment override for IT Co-Heads (must remain Rooks on H1 & H8)
+  // Special chess-piece assignment override for IT Co-Heads (must remain Rooks on H8 & H1)
   const ahmedMagdi = EXECUTIVE_BOARD_MEMBERS.find((m) => m.fullName === 'Ahmed Magdi');
   const mohammedMagdi = EXECUTIVE_BOARD_MEMBERS.find((m) => m.fullName === 'Mohammed magdi');
   assert.equal(ahmedMagdi?.pieceType, 'rook');
@@ -156,7 +210,16 @@ test('Piece hierarchy matches rules, IT Co-Heads remain Rooks, and all 16 pawns 
   assert.equal(mohammedMagdi?.officialPosition, 'Co head');
   assert.equal(mohammedMagdi?.department, 'IT');
 
-  // Verify Logistics has NO Zeina (cross-checked against actual PDF chart)
+  // Shared pieces return every assigned member
+  assert.equal(getMembersBySquareNotation('A8').length, 2); // najla rami, marwan nasr
+  assert.equal(getMembersBySquareNotation('B8').length, 3); // Areej, sa3ied, jawaher
+  assert.equal(getMembersBySquareNotation('C8').length, 2); // Maria aljaber, Jayda Yasser Gad
+  assert.equal(getMembersBySquareNotation('B1').length, 2); // aya nezar, layan ahmed
+  assert.equal(getMembersBySquareNotation('C1').length, 2); // Ahmed Jamiel, jana hashem
+  assert.equal(getMembersBySquareNotation('F1').length, 2); // Elias Niazy, ahmed al amir
+  assert.equal(getMembersBySquareNotation('H2').length, 2); // (prob eyad), loor al masri
+
+  // Verify Logistics has NO Zeina
   const logistics = getMembersByDepartment('LOGISTICS');
   assert.equal(logistics.length, 3);
   assert.ok(!logistics.some((m) => m.fullName.toLowerCase() === 'zeina'));

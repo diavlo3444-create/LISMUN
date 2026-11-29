@@ -113,7 +113,7 @@ export const NumbersSection: React.FC = () => {
       <div className="mx-auto max-w-[1440px] px-6 md:px-10">
         <div className="max-w-2xl pb-16">
           <p className="font-mono text-xs tracking-[0.26em] text-[#83B5ED] uppercase">
-            05 · LISMUN in Numbers
+            06 · LISMUN in Numbers
           </p>
           <h2
             className="mt-4 font-display text-4xl leading-tight font-medium text-[#E8E1D2] md:text-6xl"

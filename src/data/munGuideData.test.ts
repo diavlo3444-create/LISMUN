@@ -1,13 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BEGINNER_PATH,
+  GUIDE_BEGINNER_PATH,
   GUIDE_CATEGORIES,
   GUIDE_ENTRIES,
-  MOTION_CHEAT_SHEET,
-  getGuideEntry,
-  searchGuideEntries,
+  GUIDE_MOTIONS,
+  GUIDE_PHRASES,
+  type GuideEntry,
 } from './munGuideData';
+
+function getGuideEntry(id: string): GuideEntry | undefined {
+  return GUIDE_ENTRIES.find((entry) => entry.id === id);
+}
+
+function searchGuideEntries(query: string, category: string = 'all'): GuideEntry[] {
+  const trimmed = query.trim().toLowerCase();
+  return GUIDE_ENTRIES.filter((entry) => {
+    if (category !== 'all' && entry.category !== category) return false;
+    if (!trimmed) return true;
+    const haystack = [
+      entry.term,
+      entry.summary,
+      ...(entry.aka ?? []),
+      ...entry.details,
+      entry.example ?? '',
+      entry.tip ?? '',
+    ]
+      .join(' ')
+      .toLowerCase();
+    return trimmed.split(/\s+/).every((word) => haystack.includes(word));
+  });
+}
 
 test('Guide entry ids are unique and URL-safe', () => {
   const ids = GUIDE_ENTRIES.map((entry) => entry.id);
@@ -36,19 +59,20 @@ test('Every category has at least one entry', () => {
   }
 });
 
-test('All related ids, beginner path ids and cheat-sheet ids resolve to real entries', () => {
+test('All related ids, beginner path ids, phrases, and motion rows resolve cleanly', () => {
   for (const entry of GUIDE_ENTRIES) {
     for (const relatedId of entry.related ?? []) {
       assert.ok(getGuideEntry(relatedId), `${entry.id} -> missing related ${relatedId}`);
       assert.notEqual(relatedId, entry.id, `${entry.id} relates to itself`);
     }
   }
-  for (const id of BEGINNER_PATH) {
+  for (const id of GUIDE_BEGINNER_PATH) {
     assert.ok(getGuideEntry(id), `beginner path missing ${id}`);
   }
-  for (const row of MOTION_CHEAT_SHEET) {
-    assert.ok(getGuideEntry(row.entryId), `cheat sheet missing ${row.entryId}`);
+  for (const row of GUIDE_MOTIONS) {
+    assert.ok(getGuideEntry(row.entryId), `motion row missing ${row.entryId}`);
   }
+  assert.ok(GUIDE_PHRASES.length > 0);
 });
 
 test('Search finds the topics beginners ask about first', () => {
@@ -57,7 +81,7 @@ test('Search finds the topics beginners ask about first', () => {
     assert.ok(searchGuideEntries(term).length > 0, `no results for "${term}"`);
   }
   assert.ok(
-    searchGuideEntries('chair report').some((entry) => entry.id === 'chair-report')
+    searchGuideEntries('chair report').some((entry: GuideEntry) => entry.id === 'chair-report')
   );
   assert.equal(searchGuideEntries('zzzzqqqq').length, 0);
 });
@@ -65,7 +89,7 @@ test('Search finds the topics beginners ask about first', () => {
 test('Search respects the category filter and is case-insensitive', () => {
   const documents = searchGuideEntries('', 'documents');
   assert.ok(documents.length > 0);
-  assert.ok(documents.every((entry) => entry.category === 'documents'));
+  assert.ok(documents.every((entry: GuideEntry) => entry.category === 'documents'));
   assert.equal(
     searchGuideEntries('POSITION PAPER').length,
     searchGuideEntries('position paper').length

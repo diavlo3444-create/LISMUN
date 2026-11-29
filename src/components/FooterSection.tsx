@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { ATLAS_NAV_ITEMS } from '../data/conferenceData';
+import { ATLAS_FOOTER_ITEMS } from '../data/conferenceData';
 import type { AtlasSectionId } from '../types/atlas';
 import {
   createAtlasScrollContext,
@@ -14,13 +14,11 @@ import { OrnamentalGoldDivider } from './LuxuryOrnaments';
 interface FooterSectionProps {
   onNavigate: (sectionId: AtlasSectionId) => void;
   onReplayIntro: () => void;
-  onOpenRegistration: () => void;
 }
 
 export const FooterSection: React.FC<FooterSectionProps> = ({
   onNavigate,
   onReplayIntro,
-  onOpenRegistration,
 }) => {
   const footerRef = useRef<HTMLElement>(null);
   const emblemContainerRef = useRef<HTMLDivElement>(null);
@@ -120,7 +118,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
               Atlas Folios
             </p>
             <ul className="mt-4 space-y-2.5 text-sm">
-              {ATLAS_NAV_ITEMS.map((item) => (
+              {ATLAS_FOOTER_ITEMS.map((item) => (
                 <li key={item.id}>
                   <a
                     href={`#${item.id}`}
@@ -128,34 +126,16 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
                       e.preventDefault();
                       onNavigate(item.id);
                     }}
-                    className="font-sans text-[#E8E1D2]/75 transition-colors hover:text-[#D5BD8B]"
+                    className={`font-sans transition-colors hover:text-[#D5BD8B] ${
+                      item.id === 'apply'
+                        ? 'text-[#D5BD8B]'
+                        : 'text-[#E8E1D2]/75'
+                    }`}
                   >
                     {item.roman}. {item.label}
                   </a>
                 </li>
               ))}
-              <li>
-                <button
-                  type="button"
-                  onClick={onOpenRegistration}
-                  className="font-sans text-[#D5BD8B] transition-colors hover:text-[#E8E1D2]"
-                >
-                  VI. Delegate Registration
-                </button>
-              </li>
-              <li>
-                <a
-                  href="/apply"
-                  onClick={(e) => {
-                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                    e.preventDefault();
-                    onNavigate('apply');
-                  }}
-                  className="font-sans text-[#D5BD8B] transition-colors hover:text-[#E8E1D2]"
-                >
-                  VII. Team Member Applications
-                </a>
-              </li>
               <li>
                 <a
                   href="/learn"

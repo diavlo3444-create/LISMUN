@@ -7,14 +7,14 @@ interface NavbarProps {
   activeSection: AtlasSectionId;
   visible?: boolean;
   onNavigate: (sectionId: AtlasSectionId) => void;
-  onOpenRegistration: () => void;
+  onApply: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   activeSection,
   visible = true,
   onNavigate,
-  onOpenRegistration,
+  onApply,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const progressBarRef = useRef<HTMLDivElement>(null);
@@ -126,11 +126,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={() => {
               setMobileOpen(false);
-              onOpenRegistration();
+              onApply();
             }}
             className="atlas-btn-gold bg-[#071426] px-4 py-2 font-sans text-xs font-medium tracking-[0.14em] text-[#E8E1D2] uppercase whitespace-nowrap shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
           >
-            Register
+            Apply
           </button>
 
           <button

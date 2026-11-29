@@ -43,9 +43,9 @@ export const MUN_GUIDE_FAQS: GuideFaqItem[] = [
       'A MUN resolution starts with a heading listing the committee, topic, sponsors, and signatories, followed by italicized preambulatory clauses ending with commas that frame the background, and numbered operative clauses ending with semicolons (and a final full stop) that propose concrete committee actions.',
   },
   {
-    question: 'How can students register as a delegate or apply to the LISMUN organizing team?',
+    question: 'How can students apply to the LISMUN organizing team or prepare as a delegate?',
     answer:
-      'Individual delegates and school delegations can submit a Session I registration inquiry on the LISMUN homepage (https://lismun.vercel.app/#registration). Students interested in supporting Media, Volunteers, Press, or Security operations in Riyadh can submit an application at https://lismun.vercel.app/apply.',
+      'Students interested in supporting Media, Volunteers, Press, or Security operations in Riyadh can submit an organizing team application at https://lismun.vercel.app/apply. Future delegates can prepare ahead of committee release using the MUN Delegate Handbook at https://lismun.vercel.app/learn.',
   },
 ];
 
@@ -140,9 +140,9 @@ export function resolveRouteSeo(rawPathname: string): RouteSeoMetadata {
   const pathname = normalizeSeoPathname(rawPathname);
 
   if (pathname === '/') {
-    const title = 'LISMUN — Model United Nations in Riyadh, Saudi Arabia';
+    const title = 'LISMUN | Model United Nations';
     const description =
-      'Leadership International School Model United Nations (LISMUN) in Riyadh, Saudi Arabia. Explore Session I, register as a delegate, or read the MUN Delegate Handbook.';
+      'Leadership International School Model United Nations (LISMUN) in Riyadh, Saudi Arabia. Apply to the organizing team or study the MUN Delegate Handbook.';
     return {
       pathname,
       indexable: true,
@@ -409,7 +409,7 @@ export function buildStaticRouteFallbackHtml(rawPathname: string): string {
       '<section><h2>How Model United Nations Works</h2><p>In MUN, students act as delegates representing assigned countries inside committees modeled on United Nations organs. Sessions move through Roll Call, Setting the Agenda, General Speakers List speeches, Moderated Caucuses, Unmoderated Caucuses for bloc diplomacy, Working Papers, Draft Resolutions, Amendments, and formal Voting Procedure.</p></section>',
       '<section><h2>Core Delegate Preparation Guides</h2><ul><li><strong>How to Prepare &amp; Research:</strong> Review the committee Background Guide, your country’s official foreign policy, past UN treaties, and regional allies.</li><li><strong>MUN Position Paper Guide:</strong> Cover topic background, country policy, past international action, and proposed solutions in 1–2 concise pages.</li><li><strong>MUN Speeches &amp; Yields:</strong> Open with a clear hook, state national policy, propose solutions, and yield remaining time to the Chair, Questions, or Another Delegate.</li><li><strong>MUN Resolution Writing Guide:</strong> Combine a committee heading, comma-separated preambulatory clauses, and numbered operative clauses ending with semicolons and a final period.</li></ul></section>',
       `<section><h2>Frequently Asked Questions</h2>${faqHtml}</section>`,
-      '<nav aria-label="Related LISMUN pages"><a href="/">LISMUN Riyadh Homepage</a> · <a href="/#registration">Register as a Delegate</a> · <a href="/apply">Organizing Team Applications</a></nav>',
+      '<nav aria-label="Related LISMUN pages"><a href="/">LISMUN Riyadh Homepage</a> · <a href="/apply">Organizing Team Applications</a></nav>',
       '</main>',
     ].join('');
   }

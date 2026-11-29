@@ -8,14 +8,14 @@ export type ChessPieceType =
 
 export type ChessSide = 'gold' | 'navy';
 
-export interface DepartmentZoneBounds {
+export interface BoardStartingSquare {
+  boardRow: number;
+  boardCol: number;
+  squareNotation: string;
+  pieceType: ChessPieceType;
+  side: ChessSide;
   department: string;
-  shortLabel: string;
-  rowMin: number;
-  rowMax: number;
-  colMin: number;
-  colMax: number;
-  accentSide: ChessSide;
+  isSharedCourtMirror?: boolean;
 }
 
 export interface ExecutiveBoardMember {
@@ -27,7 +27,7 @@ export interface ExecutiveBoardMember {
   hierarchicalLevel: string;
   pieceType: ChessPieceType;
   side: ChessSide;
-  boardRow: number; // 0..7 (0 = Rank 8 north/top, 7 = Rank 1 south/bottom)
+  boardRow: number; // 0..7 (0 = Rank 8 north/top Black/Navy, 7 = Rank 1 south/bottom White/Gold)
   boardCol: number; // 0..7 (0 = File A west/left, 7 = File H east/right)
   squareNotation: string; // Standard algebraic A1..H8
 }
@@ -37,7 +37,10 @@ export interface ChessHierarchyLegendItem {
   pieceLabel: string;
   hierarchyTitle: string;
   scopeDescription: string;
+  /** Physical chess piece count on the standard 8x8 board (2, 2, 4, 4, 4, 16 -> sum = 32) */
   count: number;
+  /** Total EB individuals assigned across these pieces */
+  memberCount: number;
 }
 
 export const BOARD_COLS = 8;
@@ -64,125 +67,59 @@ export function toSquareNotation(row: number, col: number): string {
   return `${file}${rank}`;
 }
 
-export const DEPARTMENT_ZONES: readonly DepartmentZoneBounds[] = [
-  {
-    department: 'SECRETARIES',
-    shortLabel: 'SECRETARIES',
-    rowMin: 0,
-    rowMax: 0,
-    colMin: 1,
-    colMax: 6,
-    accentSide: 'gold',
-  },
-  {
-    department: 'LOGISTICS',
-    shortLabel: 'LOGISTICS',
-    rowMin: 1,
-    rowMax: 2,
-    colMin: 0,
-    colMax: 1,
-    accentSide: 'gold',
-  },
-  {
-    department: 'SECURITY',
-    shortLabel: 'SECURITY',
-    rowMin: 1,
-    rowMax: 2,
-    colMin: 2,
-    colMax: 3,
-    accentSide: 'navy',
-  },
-  {
-    department: 'CEREMONIES',
-    shortLabel: 'CEREMONIES',
-    rowMin: 1,
-    rowMax: 2,
-    colMin: 4,
-    colMax: 4,
-    accentSide: 'gold',
-  },
-  {
-    department: 'DCC',
-    shortLabel: 'DCC',
-    rowMin: 1,
-    rowMax: 2,
-    colMin: 5,
-    colMax: 5,
-    accentSide: 'navy',
-  },
-  {
-    department: 'IT',
-    shortLabel: 'IT',
-    rowMin: 1,
-    rowMax: 2,
-    colMin: 6,
-    colMax: 7,
-    accentSide: 'gold',
-  },
-  {
-    department: 'MARKETING',
-    shortLabel: 'MARKETING',
-    rowMin: 3,
-    rowMax: 4,
-    colMin: 0,
-    colMax: 3,
-    accentSide: 'navy',
-  },
-  {
-    department: 'VOLUNTEERS',
-    shortLabel: 'VOLUNTEERS',
-    rowMin: 3,
-    rowMax: 4,
-    colMin: 4,
-    colMax: 5,
-    accentSide: 'gold',
-  },
-  {
-    department: 'DESIGN',
-    shortLabel: 'DESIGN',
-    rowMin: 3,
-    rowMax: 4,
-    colMin: 6,
-    colMax: 7,
-    accentSide: 'navy',
-  },
-  {
-    department: 'HR',
-    shortLabel: 'HR',
-    rowMin: 6,
-    rowMax: 7,
-    colMin: 0,
-    colMax: 1,
-    accentSide: 'gold',
-  },
-  {
-    department: 'MEDIA',
-    shortLabel: 'MEDIA',
-    rowMin: 6,
-    rowMax: 7,
-    colMin: 2,
-    colMax: 3,
-    accentSide: 'navy',
-  },
-  {
-    department: 'PRESS',
-    shortLabel: 'PRESS',
-    rowMin: 6,
-    rowMax: 7,
-    colMin: 4,
-    colMax: 5,
-    accentSide: 'gold',
-  },
-  {
-    department: 'PR',
-    shortLabel: 'PR',
-    rowMin: 6,
-    rowMax: 6,
-    colMin: 6,
-    colMax: 7,
-    accentSide: 'navy',
-  },
+/**
+ * Canonical 32 physical Staunton chess pieces in exact standard starting positions:
+ * - Black / Navy at Top (Rank 8 back rank + Rank 7 pawns = 16 pieces)
+ * - White / Gold at Bottom (Rank 2 pawns + Rank 1 back rank = 16 pieces)
+ *
+ * CRITICAL RULE: Every physical piece serves ONE single department only.
+ * No two departments ever share the same physical chess piece.
+ */
+export const BOARD_STARTING_SQUARES: readonly BoardStartingSquare[] = [
+  // Rank 8 — Black / Navy Back Rank (row 0)
+  { boardRow: 0, boardCol: 0, squareNotation: 'A8', pieceType: 'rook', side: 'navy', department: 'SECRETARIES' },
+  { boardRow: 0, boardCol: 1, squareNotation: 'B8', pieceType: 'knight', side: 'navy', department: 'MARKETING' },
+  { boardRow: 0, boardCol: 2, squareNotation: 'C8', pieceType: 'bishop', side: 'navy', department: 'MARKETING' },
+  { boardRow: 0, boardCol: 3, squareNotation: 'D8', pieceType: 'queen', side: 'navy', department: 'SECRETARIES', isSharedCourtMirror: true },
+  { boardRow: 0, boardCol: 4, squareNotation: 'E8', pieceType: 'king', side: 'navy', department: 'SECRETARIES' },
+  { boardRow: 0, boardCol: 5, squareNotation: 'F8', pieceType: 'bishop', side: 'navy', department: 'DESIGN' },
+  { boardRow: 0, boardCol: 6, squareNotation: 'G8', pieceType: 'knight', side: 'navy', department: 'DESIGN' },
+  { boardRow: 0, boardCol: 7, squareNotation: 'H8', pieceType: 'rook', side: 'navy', department: 'IT' },
+
+  // Rank 7 — Black / Navy Pawns (row 1)
+  { boardRow: 1, boardCol: 0, squareNotation: 'A7', pieceType: 'pawn', side: 'navy', department: 'MARKETING' },
+  { boardRow: 1, boardCol: 1, squareNotation: 'B7', pieceType: 'pawn', side: 'navy', department: 'MARKETING' },
+  { boardRow: 1, boardCol: 2, squareNotation: 'C7', pieceType: 'pawn', side: 'navy', department: 'SECURITY' },
+  { boardRow: 1, boardCol: 3, squareNotation: 'D7', pieceType: 'pawn', side: 'navy', department: 'SECURITY' },
+  { boardRow: 1, boardCol: 4, squareNotation: 'E7', pieceType: 'pawn', side: 'navy', department: 'CEREMONIES' },
+  { boardRow: 1, boardCol: 5, squareNotation: 'F7', pieceType: 'pawn', side: 'navy', department: 'CEREMONIES' },
+  { boardRow: 1, boardCol: 6, squareNotation: 'G7', pieceType: 'pawn', side: 'navy', department: 'DESIGN' },
+  { boardRow: 1, boardCol: 7, squareNotation: 'H7', pieceType: 'pawn', side: 'navy', department: 'IT' },
+
+  // Rank 2 — White / Gold Pawns (row 6)
+  { boardRow: 6, boardCol: 0, squareNotation: 'A2', pieceType: 'pawn', side: 'gold', department: 'VOLUNTEERS' },
+  { boardRow: 6, boardCol: 1, squareNotation: 'B2', pieceType: 'pawn', side: 'gold', department: 'VOLUNTEERS' },
+  { boardRow: 6, boardCol: 2, squareNotation: 'C2', pieceType: 'pawn', side: 'gold', department: 'MEDIA' },
+  { boardRow: 6, boardCol: 3, squareNotation: 'D2', pieceType: 'pawn', side: 'gold', department: 'MEDIA' },
+  { boardRow: 6, boardCol: 4, squareNotation: 'E2', pieceType: 'pawn', side: 'gold', department: 'PRESS' },
+  { boardRow: 6, boardCol: 5, squareNotation: 'F2', pieceType: 'pawn', side: 'gold', department: 'PRESS' },
+  { boardRow: 6, boardCol: 6, squareNotation: 'G2', pieceType: 'pawn', side: 'gold', department: 'DCC' },
+  { boardRow: 6, boardCol: 7, squareNotation: 'H2', pieceType: 'pawn', side: 'gold', department: 'PR' },
+
+  // Rank 1 — White / Gold Back Rank (row 7)
+  { boardRow: 7, boardCol: 0, squareNotation: 'A1', pieceType: 'rook', side: 'gold', department: 'SECRETARIES' },
+  { boardRow: 7, boardCol: 1, squareNotation: 'B1', pieceType: 'knight', side: 'gold', department: 'HR' },
+  { boardRow: 7, boardCol: 2, squareNotation: 'C1', pieceType: 'bishop', side: 'gold', department: 'HR' },
+  { boardRow: 7, boardCol: 3, squareNotation: 'D1', pieceType: 'queen', side: 'gold', department: 'SECRETARIES' },
+  { boardRow: 7, boardCol: 4, squareNotation: 'E1', pieceType: 'king', side: 'gold', department: 'SECRETARIES' },
+  { boardRow: 7, boardCol: 5, squareNotation: 'F1', pieceType: 'bishop', side: 'gold', department: 'LOGISTICS' },
+  { boardRow: 7, boardCol: 6, squareNotation: 'G1', pieceType: 'knight', side: 'gold', department: 'LOGISTICS' },
+  { boardRow: 7, boardCol: 7, squareNotation: 'H1', pieceType: 'rook', side: 'gold', department: 'IT' },
 ];
+
+const SQUARE_BY_NOTATION = new Map<string, BoardStartingSquare>(
+  BOARD_STARTING_SQUARES.map((sq) => [sq.squareNotation, sq])
+);
 
 function entry(
   id: string,
@@ -191,11 +128,12 @@ function entry(
   department: string,
   departments: readonly string[],
   hierarchicalLevel: string,
-  pieceType: ChessPieceType,
-  side: ChessSide,
-  boardRow: number,
-  boardCol: number
+  squareNotation: string
 ): ExecutiveBoardMember {
+  const sq = SQUARE_BY_NOTATION.get(squareNotation);
+  if (!sq) {
+    throw new Error(`Invalid standard chess square notation: ${squareNotation}`);
+  }
   return {
     id,
     fullName,
@@ -203,67 +141,37 @@ function entry(
     department,
     departments,
     hierarchicalLevel,
-    pieceType,
-    side,
-    boardRow,
-    boardCol,
-    squareNotation: toSquareNotation(boardRow, boardCol),
+    pieceType: sq.pieceType,
+    side: sq.side,
+    boardRow: sq.boardRow,
+    boardCol: sq.boardCol,
+    squareNotation: sq.squareNotation,
   };
 }
 
 /**
  * Source of truth: /public/assets/aistudio/LISMUN_Organizational_Tree_986a56ef.pdf (Page 1)
  *
- * ONE single 8x8 chessboard (64 squares) representing all 46 unique individuals:
- * - Upper-Central Apex (Rank 8 / Row 0, B8..G8): Top Secretariat (SG, DSG, USG, Senior Advisors)
- * - Upper Directorate Tier (Ranks 7–6 / Rows 1–2): Logistics, Security, Ceremonies, DCC, IT
- * - Middle Directorate Tier (Ranks 5–4 / Rows 3–4): Marketing, Volunteers, Design
- * - Open Meridian Corridor (Rank 3 / Row 5)
- * - Lower Directorate Tier (Ranks 2–1 / Rows 6–7): HR, Media, Press, PR
- *
- * Special IT Co-Head Override:
- * - Ahmed Magdi -> Rook (IT Co-Head)
- * - Mohammed magdi -> Rook (IT Co-Head)
+ * All 46 unique Executive Board individuals mapped across 32 standard chess pieces:
+ * - Kings (E8, E1): Secretaries-General (sollaf mustafa, mallak abbas)
+ * - Queens (D1 primary, D8 shared court mirror): Deputy Secretary-General (mohammed walid)
+ * - Rooks (A8, A1, H8, H1): Senior Advisors & USG (SECRETARIES on A8 & A1) + both IT Co-Heads (Mohammed magdi on H8, Ahmed Magdi on H1)
+ * - Bishops (C8, F8, C1, F1): Same-department Heads (MARKETING on C8, DESIGN on F8, HR on C1, LOGISTICS on F1)
+ * - Knights (B8, G8, B1, G1): Same-department Co-Heads (MARKETING on B8, DESIGN on G8, HR on B1, LOGISTICS on G1)
+ * - Pawns (A7..H7, A2..H2): Same-department Members & Department Leaders grouped strictly within their single department
  */
 export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   // =========================================================================
-  // RANK 8 (Row 0, Upper-Central Apex) — SECRETARIES (6 Members)
+  // SECRETARIES (6 Unique Individuals)
   // =========================================================================
   entry(
-    'sec-adv-najla',
-    'najla rami',
-    'Senior advisors',
+    'sec-sg-sollaf',
+    'sollaf mustafa',
+    'SG',
     'SECRETARIES',
     ['SECRETARIES'],
-    'Senior Executive & Advisory Leadership',
-    'rook',
-    'navy',
-    0,
-    1 // B8
-  ),
-  entry(
-    'sec-adv-marwan',
-    'marwan nasr',
-    'Senior advisors',
-    'SECRETARIES',
-    ['SECRETARIES'],
-    'Senior Executive & Advisory Leadership',
-    'rook',
-    'gold',
-    0,
-    2 // C8
-  ),
-  entry(
-    'sec-dsg-mohammed',
-    'mohammed walid',
-    'DSG',
-    'SECRETARIES',
-    ['SECRETARIES'],
-    'Highest Secretariat Leadership · Deputy Secretary-General',
-    'queen',
-    'gold',
-    0,
-    3 // D8 (Dark square)
+    'Highest Secretariat Leadership · Secretary-General',
+    'E8'
   ),
   entry(
     'sec-sg-mallak',
@@ -272,22 +180,34 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'SECRETARIES',
     ['SECRETARIES'],
     'Highest Secretariat Leadership · Secretary-General',
-    'king',
-    'gold',
-    0,
-    4 // E8
+    'E1'
   ),
   entry(
-    'sec-sg-sollaf',
-    'sollaf mustafa',
-    'SG',
+    'sec-dsg-mohammed',
+    'mohammed walid',
+    'DSG',
     'SECRETARIES',
     ['SECRETARIES'],
-    'Highest Secretariat Leadership · Secretary-General',
-    'king',
-    'navy',
-    0,
-    5 // F8
+    'Highest Secretariat Leadership · Deputy Secretary-General',
+    'D1'
+  ),
+  entry(
+    'sec-adv-najla',
+    'najla rami',
+    'Senior advisors',
+    'SECRETARIES',
+    ['SECRETARIES'],
+    'Senior Executive & Advisory Leadership',
+    'A8'
+  ),
+  entry(
+    'sec-adv-marwan',
+    'marwan nasr',
+    'Senior advisors',
+    'SECRETARIES',
+    ['SECRETARIES'],
+    'Senior Executive & Advisory Leadership',
+    'A8'
   ),
   entry(
     'sec-usg-lily',
@@ -296,155 +216,20 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'SECRETARIES',
     ['SECRETARIES'],
     'Senior Executive Leadership · Under-Secretary-General',
-    'rook',
-    'gold',
-    0,
-    6 // G8
+    'A1'
   ),
 
   // =========================================================================
-  // RANKS 7–6 (Rows 1–2, Upper Directorate Tier) — LOGISTICS, SECURITY, CEREMONIES, DCC, IT
+  // IT (3 Members — Both IT Co-Heads remain Rooks on H8 & H1)
   // =========================================================================
-  // LOGISTICS (3 — Cols A–B, Gold)
   entry(
-    'log-head-elias',
-    'Elias Niazy',
-    'Head',
-    'LOGISTICS',
-    ['LOGISTICS'],
-    'Department Head',
-    'bishop',
-    'gold',
-    1,
-    0 // A7
-  ),
-  entry(
-    'log-head-ahmed',
-    'ahmed al amir',
-    'Head',
-    'LOGISTICS',
-    ['LOGISTICS'],
-    'Department Head',
-    'bishop',
-    'gold',
-    1,
-    1 // B7
-  ),
-  entry(
-    'log-co-muaz',
-    'muaz al amir',
-    'Co-Head',
-    'LOGISTICS',
-    ['LOGISTICS'],
-    'Department Co-Head',
-    'knight',
-    'gold',
-    2,
-    0 // A6
-  ),
-
-  // SECURITY (3 — Cols C–D, Navy)
-  entry(
-    'sec-head-zeina',
-    'zeina',
-    'Female head of security',
-    'SECURITY',
-    ['SECURITY'],
-    'Department Head',
-    'bishop',
-    'navy',
-    1,
-    2 // C7
-  ),
-  entry(
-    'sec-head-middo',
-    'middo wazzi',
-    'Male head of security',
-    'SECURITY',
-    ['SECURITY'],
-    'Department Head',
-    'bishop',
-    'navy',
-    1,
-    3 // D7
-  ),
-  entry(
-    'sec-co-ward',
-    'ward ajaj',
-    'Co-head of security',
-    'SECURITY',
-    ['SECURITY'],
-    'Department Co-Head',
-    'knight',
-    'navy',
-    2,
-    2 // C6
-  ),
-
-  // CEREMONIES (2 — Col E, Gold)
-  entry(
-    'cer-head-mila',
-    'Mila farhat',
-    'Head',
-    'CEREMONIES',
-    ['CEREMONIES'],
-    'Department Head',
-    'bishop',
-    'gold',
-    1,
-    4 // E7
-  ),
-  entry(
-    'cer-co-maryam',
-    'Maryam Islam',
+    'it-co-mohammed',
+    'Mohammed magdi',
     'Co head',
-    'CEREMONIES',
-    ['CEREMONIES'],
-    'Department Co-Head',
-    'knight',
-    'gold',
-    2,
-    4 // E6
-  ),
-
-  // DCC (2 dedicated + loor al masri dual DCC/PR — Col F, Navy)
-  entry(
-    'dcc-head-maria',
-    'maria hamadeh',
-    'Head',
-    'DCC',
-    ['DCC'],
-    'Department Head',
-    'bishop',
-    'navy',
-    1,
-    5 // F7
-  ),
-  entry(
-    'dcc-co-ziad',
-    'Ziad Alhllak',
-    'Co head',
-    'DCC',
-    ['DCC'],
-    'Department Co-Head',
-    'knight',
-    'navy',
-    2,
-    5 // F6
-  ),
-
-  // IT (3 — Cols G–H, Gold — Special Rook Assignment for Ahmed Magdi & Mohammed magdi)
-  entry(
-    'it-head-saleh',
-    'Saleh Samaha',
-    'Head',
     'IT',
     ['IT'],
-    'Department Head',
-    'bishop',
-    'gold',
-    1,
-    6 // G7
+    'Department Co-Head · Special Senior Rook Assignment',
+    'H8'
   ),
   entry(
     'it-co-ahmed',
@@ -453,28 +238,21 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'IT',
     ['IT'],
     'Department Co-Head · Special Senior Rook Assignment',
-    'rook',
-    'gold',
-    1,
-    7 // H7
+    'H1'
   ),
   entry(
-    'it-co-mohammed',
-    'Mohammed magdi',
-    'Co head',
+    'it-head-saleh',
+    'Saleh Samaha',
+    'Head',
     'IT',
     ['IT'],
-    'Department Co-Head · Special Senior Rook Assignment',
-    'rook',
-    'navy',
-    2,
-    7 // H6
+    'Department Head',
+    'H7'
   ),
 
   // =========================================================================
-  // RANKS 5–4 (Rows 3–4, Middle Directorate Tier) — MARKETING, VOLUNTEERS, DESIGN
+  // MARKETING (8 Members — C8 Bishop, B8 Knight, A7 & B7 Pawns)
   // =========================================================================
-  // MARKETING (8 — Cols A–D, Navy)
   entry(
     'mkt-head-maria',
     'Maria aljaber',
@@ -482,10 +260,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'MARKETING',
     ['MARKETING'],
     'Department Head',
-    'bishop',
-    'navy',
-    3,
-    0 // A5
+    'C8'
   ),
   entry(
     'mkt-head-jayda',
@@ -494,10 +269,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'MARKETING',
     ['MARKETING'],
     'Department Head',
-    'bishop',
-    'navy',
-    3,
-    1 // B5
+    'C8'
   ),
   entry(
     'mkt-co-areej',
@@ -506,10 +278,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'MARKETING',
     ['MARKETING'],
     'Department Co-Head',
-    'knight',
-    'navy',
-    3,
-    2 // C5
+    'B8'
   ),
   entry(
     'mkt-co-sa3ied',
@@ -518,10 +287,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'MARKETING',
     ['MARKETING'],
     'Department Co-Head',
-    'knight',
-    'navy',
-    3,
-    3 // D5
+    'B8'
   ),
   entry(
     'mkt-co-jawaher',
@@ -530,10 +296,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'MARKETING',
     ['MARKETING'],
     'Department Co-Head',
-    'knight',
-    'navy',
-    4,
-    0 // A4
+    'B8'
   ),
   entry(
     'mkt-mem-jana',
@@ -542,10 +305,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'MARKETING',
     ['MARKETING'],
     'Department Member',
-    'pawn',
-    'navy',
-    4,
-    1 // B4
+    'A7'
   ),
   entry(
     'mkt-mem-rayan',
@@ -554,10 +314,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'MARKETING',
     ['MARKETING'],
     'Department Member',
-    'pawn',
-    'navy',
-    4,
-    2 // C4
+    'B7'
   ),
   entry(
     'mkt-mem-sahar',
@@ -566,51 +323,12 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'MARKETING',
     ['MARKETING'],
     'Department Member',
-    'pawn',
-    'navy',
-    4,
-    3 // D4
+    'B7'
   ),
 
-  // VOLUNTEERS (3 — Cols E–F, Gold)
-  entry(
-    'vol-head-lana',
-    'lana ahmed',
-    'Female head of vol',
-    'VOLUNTEERS',
-    ['VOLUNTEERS'],
-    'Department Head',
-    'bishop',
-    'gold',
-    3,
-    4 // E5
-  ),
-  entry(
-    'vol-head-rayyan',
-    'Rayyan Abu sharshoh',
-    'Male head of vol',
-    'VOLUNTEERS',
-    ['VOLUNTEERS'],
-    'Department Head',
-    'bishop',
-    'gold',
-    3,
-    5 // F5
-  ),
-  entry(
-    'vol-co-rayan',
-    'rayan rihan',
-    'Co-head',
-    'VOLUNTEERS',
-    ['VOLUNTEERS'],
-    'Department Co-Head',
-    'knight',
-    'gold',
-    4,
-    4 // E4
-  ),
-
-  // DESIGN (4 — Cols G–H, Navy)
+  // =========================================================================
+  // DESIGN (4 Members — F8 Bishop, G8 Knight, G7 Pawn)
+  // =========================================================================
   entry(
     'des-head-saud',
     'saud alanazi',
@@ -618,10 +336,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'DESIGN',
     ['DESIGN'],
     'Department Head',
-    'bishop',
-    'navy',
-    3,
-    6 // G5
+    'F8'
   ),
   entry(
     'des-co-mahnoor',
@@ -630,10 +345,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'DESIGN',
     ['DESIGN'],
     'Department Co-Head',
-    'knight',
-    'navy',
-    3,
-    7 // H5
+    'G8'
   ),
   entry(
     'des-mem-ahmed',
@@ -642,10 +354,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'DESIGN',
     ['DESIGN'],
     'Department Member',
-    'pawn',
-    'navy',
-    4,
-    6 // G4
+    'G7'
   ),
   entry(
     'des-mem-alya',
@@ -654,16 +363,12 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'DESIGN',
     ['DESIGN'],
     'Department Member',
-    'pawn',
-    'navy',
-    4,
-    7 // H4
+    'G7'
   ),
 
   // =========================================================================
-  // RANKS 2–1 (Rows 6–7, Lower Directorate Tier) — HR, MEDIA, PRESS, PR
+  // HR (4 Members — C1 Bishop, B1 Knight)
   // =========================================================================
-  // HR (4 — Cols A–B, Gold)
   entry(
     'hr-head-ahmed',
     'Ahmed Jamiel',
@@ -671,10 +376,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'HR',
     ['HR'],
     'Department Head',
-    'bishop',
-    'gold',
-    6,
-    0 // A2
+    'C1'
   ),
   entry(
     'hr-head-jana',
@@ -683,10 +385,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'HR',
     ['HR'],
     'Department Head',
-    'bishop',
-    'gold',
-    6,
-    1 // B2
+    'C1'
   ),
   entry(
     'hr-co-aya',
@@ -695,10 +394,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'HR',
     ['HR'],
     'Department Co-Head',
-    'knight',
-    'gold',
-    7,
-    0 // A1
+    'B1'
   ),
   entry(
     'hr-co-layan',
@@ -707,13 +403,127 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'HR',
     ['HR'],
     'Department Co-Head',
-    'knight',
-    'gold',
-    7,
-    1 // B1
+    'B1'
   ),
 
-  // MEDIA (3 — Cols C–D, Navy)
+  // =========================================================================
+  // LOGISTICS (3 Members — F1 Bishop, G1 Knight)
+  // =========================================================================
+  entry(
+    'log-head-elias',
+    'Elias Niazy',
+    'Head',
+    'LOGISTICS',
+    ['LOGISTICS'],
+    'Department Head',
+    'F1'
+  ),
+  entry(
+    'log-head-ahmed',
+    'ahmed al amir',
+    'Head',
+    'LOGISTICS',
+    ['LOGISTICS'],
+    'Department Head',
+    'F1'
+  ),
+  entry(
+    'log-co-muaz',
+    'muaz al amir',
+    'Co-Head',
+    'LOGISTICS',
+    ['LOGISTICS'],
+    'Department Co-Head',
+    'G1'
+  ),
+
+  // =========================================================================
+  // SECURITY (3 Members — C7 Heads Pawn, D7 Co-Head Pawn)
+  // =========================================================================
+  entry(
+    'sec-head-zeina',
+    'zeina',
+    'Female head of security',
+    'SECURITY',
+    ['SECURITY'],
+    'Department Head',
+    'C7'
+  ),
+  entry(
+    'sec-head-middo',
+    'middo wazzi',
+    'Male head of security',
+    'SECURITY',
+    ['SECURITY'],
+    'Department Head',
+    'C7'
+  ),
+  entry(
+    'sec-co-ward',
+    'ward ajaj',
+    'Co-head of security',
+    'SECURITY',
+    ['SECURITY'],
+    'Department Co-Head',
+    'D7'
+  ),
+
+  // =========================================================================
+  // CEREMONIES (2 Members — E7 Head Pawn, F7 Co-Head Pawn)
+  // =========================================================================
+  entry(
+    'cer-head-mila',
+    'Mila farhat',
+    'Head',
+    'CEREMONIES',
+    ['CEREMONIES'],
+    'Department Head',
+    'E7'
+  ),
+  entry(
+    'cer-co-maryam',
+    'Maryam Islam',
+    'Co head',
+    'CEREMONIES',
+    ['CEREMONIES'],
+    'Department Co-Head',
+    'F7'
+  ),
+
+  // =========================================================================
+  // VOLUNTEERS (3 Members — A2 Heads Pawn, B2 Co-Head Pawn)
+  // =========================================================================
+  entry(
+    'vol-head-lana',
+    'lana ahmed',
+    'Female head of vol',
+    'VOLUNTEERS',
+    ['VOLUNTEERS'],
+    'Department Head',
+    'A2'
+  ),
+  entry(
+    'vol-head-rayyan',
+    'Rayyan Abu sharshoh',
+    'Male head of vol',
+    'VOLUNTEERS',
+    ['VOLUNTEERS'],
+    'Department Head',
+    'A2'
+  ),
+  entry(
+    'vol-co-rayan',
+    'rayan rihan',
+    'Co-head',
+    'VOLUNTEERS',
+    ['VOLUNTEERS'],
+    'Department Co-Head',
+    'B2'
+  ),
+
+  // =========================================================================
+  // MEDIA (3 Members — C2 Heads Pawn, D2 Co-Head Pawn)
+  // =========================================================================
   entry(
     'med-head-ghazl',
     'ghazl',
@@ -721,10 +531,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'MEDIA',
     ['MEDIA'],
     'Department Head',
-    'bishop',
-    'navy',
-    6,
-    2 // C2
+    'C2'
   ),
   entry(
     'med-head-fahad',
@@ -733,10 +540,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'MEDIA',
     ['MEDIA'],
     'Department Head',
-    'bishop',
-    'navy',
-    6,
-    3 // D2
+    'C2'
   ),
   entry(
     'med-co-sarah',
@@ -745,13 +549,12 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'MEDIA',
     ['MEDIA'],
     'Department Co-Head',
-    'knight',
-    'navy',
-    7,
-    2 // C1
+    'D2'
   ),
 
-  // PRESS (3 — Cols E–F, Gold)
+  // =========================================================================
+  // PRESS (3 Members — E2 Heads Pawn, F2 Co-Head Pawn)
+  // =========================================================================
   entry(
     'prs-head-eyad',
     'eyad hisham',
@@ -759,10 +562,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'PRESS',
     ['PRESS'],
     'Department Head',
-    'bishop',
-    'gold',
-    6,
-    4 // E2
+    'E2'
   ),
   entry(
     'prs-head-pearla',
@@ -771,10 +571,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'PRESS',
     ['PRESS'],
     'Department Head',
-    'bishop',
-    'gold',
-    6,
-    5 // F2
+    'E2'
   ),
   entry(
     'prs-co-yousef',
@@ -783,13 +580,34 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'PRESS',
     ['PRESS'],
     'Department Co-Head',
-    'knight',
-    'gold',
-    7,
-    4 // E1
+    'F2'
   ),
 
-  // PR (Cols G–H, Navy)
+  // =========================================================================
+  // DCC (2 Dedicated Members + loor al masri dual DCC & PR — G2 Pawn)
+  // =========================================================================
+  entry(
+    'dcc-head-maria',
+    'maria hamadeh',
+    'Head',
+    'DCC',
+    ['DCC'],
+    'Department Head',
+    'G2'
+  ),
+  entry(
+    'dcc-co-ziad',
+    'Ziad Alhllak',
+    'Co head',
+    'DCC',
+    ['DCC'],
+    'Department Co-Head',
+    'G2'
+  ),
+
+  // =========================================================================
+  // PR (2 Members — H2 Pawn)
+  // =========================================================================
   entry(
     'pr-head-eyad',
     '(prob eyad)',
@@ -797,10 +615,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'PR',
     ['PR'],
     'Department Head',
-    'bishop',
-    'navy',
-    6,
-    6 // G2
+    'H2'
   ),
   entry(
     'pr-dcc-co-loor',
@@ -809,63 +624,52 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'DCC & PR',
     ['DCC', 'PR'],
     'Department Co-Head',
-    'knight',
-    'navy',
-    6,
-    7 // H2
+    'H2'
   ),
 ];
 
-/**
- * A rendered board square backed by one or more executive-board assignments.
- * Coordinates and piece attributes remain sourced from EXECUTIVE_BOARD_MEMBERS.
- */
-export interface BoardStartingSquare {
-  boardRow: number;
-  boardCol: number;
-  squareNotation: string;
-  pieceType: ChessPieceType;
-  side: ChessSide;
+export function getMembersBySquare(
+  row: number,
+  col: number,
+  members: readonly ExecutiveBoardMember[] = EXECUTIVE_BOARD_MEMBERS
+): ExecutiveBoardMember[] {
+  return members.filter((m) => m.boardRow === row && m.boardCol === col);
+}
+
+export function getMembersBySquareNotation(
+  squareNotation: string,
+  members: readonly ExecutiveBoardMember[] = EXECUTIVE_BOARD_MEMBERS
+): ExecutiveBoardMember[] {
+  const sq = SQUARE_BY_NOTATION.get(squareNotation);
+  if (!sq) return [];
+  if (sq.isSharedCourtMirror) {
+    const d1 = SQUARE_BY_NOTATION.get('D1');
+    return d1 ? getMembersBySquare(d1.boardRow, d1.boardCol, members) : [];
+  }
+  return getMembersBySquare(sq.boardRow, sq.boardCol, members);
 }
 
 /**
- * Build the occupied board positions from the existing member assignments.
- * This intentionally does not rewrite or relocate any member records.
- */
-export const BOARD_STARTING_SQUARES: readonly BoardStartingSquare[] = (() => {
-  const bySquare = new Map<string, BoardStartingSquare>();
-
-  for (const member of EXECUTIVE_BOARD_MEMBERS) {
-    const key = `${member.boardRow},${member.boardCol}`;
-    if (!bySquare.has(key)) {
-      bySquare.set(key, {
-        boardRow: member.boardRow,
-        boardCol: member.boardCol,
-        squareNotation: member.squareNotation,
-        pieceType: member.pieceType,
-        side: member.side,
-      });
-    }
-  }
-
-  return [...bySquare.values()].sort(
-    (a, b) => a.boardRow - b.boardRow || a.boardCol - b.boardCol
-  );
-})();
-
-/**
- * Return all people assigned to a square. The mirror flag is retained for
- * compatibility with the chessboard renderer; no synthetic mirror members
- * are created, so every displayed person remains an actual EB data record.
+ * Resolve display members for any of the 32 starting squares.
+ * D8 (Black/Navy Queen) mirrors the D1 DSG Secretariat office without
+ * creating any duplicate person record in EXECUTIVE_BOARD_MEMBERS.
  */
 export function getSquareDisplayMembers(
   row: number,
   col: number
 ): { members: ExecutiveBoardMember[]; isSharedCourtMirror: boolean } {
+  const sq = BOARD_STARTING_SQUARES.find(
+    (item) => item.boardRow === row && item.boardCol === col
+  );
+  if (sq?.isSharedCourtMirror) {
+    const d1 = SQUARE_BY_NOTATION.get('D1');
+    return {
+      members: d1 ? getMembersBySquare(d1.boardRow, d1.boardCol) : [],
+      isSharedCourtMirror: true,
+    };
+  }
   return {
-    members: EXECUTIVE_BOARD_MEMBERS.filter(
-      (member) => member.boardRow === row && member.boardCol === col
-    ),
+    members: getMembersBySquare(row, col),
     isSharedCourtMirror: false,
   };
 }
@@ -886,51 +690,22 @@ export const EXECUTIVE_DEPARTMENTS: readonly string[] = [
   'PR',
 ];
 
-export const CHESS_PIECE_LEGEND: readonly ChessHierarchyLegendItem[] = [
-  {
-    pieceType: 'king',
-    pieceLabel: 'King',
-    hierarchyTitle: 'SG · Highest Secretariat',
-    scopeDescription: 'Secretaries-General presiding at the Rank 8 apex (E8 & F8).',
-    count: EXECUTIVE_BOARD_MEMBERS.filter((m) => m.pieceType === 'king').length,
-  },
-  {
-    pieceType: 'queen',
-    pieceLabel: 'Queen',
-    hierarchyTitle: 'DSG · Highest Secretariat',
-    scopeDescription: 'Deputy Secretary-General stationed on dark square D8.',
-    count: EXECUTIVE_BOARD_MEMBERS.filter((m) => m.pieceType === 'queen').length,
-  },
-  {
-    pieceType: 'rook',
-    pieceLabel: 'Rook',
-    hierarchyTitle: 'USG, Senior Advisors & IT Co-Heads',
-    scopeDescription:
-      'USG, Senior Advisors (Rank 8), plus Ahmed Magdi & Mohammed magdi (IT).',
-    count: EXECUTIVE_BOARD_MEMBERS.filter((m) => m.pieceType === 'rook').length,
-  },
-  {
-    pieceType: 'bishop',
-    pieceLabel: 'Bishop',
-    hierarchyTitle: 'Department Heads',
-    scopeDescription: 'All 19 Directorate Heads heading each department cluster.',
-    count: EXECUTIVE_BOARD_MEMBERS.filter((m) => m.pieceType === 'bishop').length,
-  },
-  {
-    pieceType: 'knight',
-    pieceLabel: 'Knight',
-    hierarchyTitle: 'Co-Heads & Specialized Roles',
-    scopeDescription: 'Department Co-Heads grouped directly with their leaders.',
-    count: EXECUTIVE_BOARD_MEMBERS.filter((m) => m.pieceType === 'knight').length,
-  },
-  {
-    pieceType: 'pawn',
-    pieceLabel: 'Pawn',
-    hierarchyTitle: 'General Members',
-    scopeDescription: 'Marketing and Design Members anchored within their blocks.',
-    count: EXECUTIVE_BOARD_MEMBERS.filter((m) => m.pieceType === 'pawn').length,
-  },
-];
+export function getPhysicalPieceCounts(
+  squares: readonly BoardStartingSquare[] = BOARD_STARTING_SQUARES
+): Record<ChessPieceType, number> {
+  const counts: Record<ChessPieceType, number> = {
+    king: 0,
+    queen: 0,
+    rook: 0,
+    bishop: 0,
+    knight: 0,
+    pawn: 0,
+  };
+  for (const sq of squares) {
+    counts[sq.pieceType] += 1;
+  }
+  return counts;
+}
 
 export function getHierarchyCounts(
   members: readonly ExecutiveBoardMember[] = EXECUTIVE_BOARD_MEMBERS
@@ -948,6 +723,60 @@ export function getHierarchyCounts(
   }
   return counts;
 }
+
+const PHYSICAL_COUNTS = getPhysicalPieceCounts();
+const MEMBER_COUNTS = getHierarchyCounts();
+
+export const CHESS_PIECE_LEGEND: readonly ChessHierarchyLegendItem[] = [
+  {
+    pieceType: 'king',
+    pieceLabel: 'King',
+    hierarchyTitle: 'SG · Highest Secretariat',
+    scopeDescription: `2 pieces (E8, E1) · ${MEMBER_COUNTS.king} Secretaries-General.`,
+    count: PHYSICAL_COUNTS.king,
+    memberCount: MEMBER_COUNTS.king,
+  },
+  {
+    pieceType: 'queen',
+    pieceLabel: 'Queen',
+    hierarchyTitle: 'DSG · Deputy Court',
+    scopeDescription: `2 pieces (D8, D1) · ${MEMBER_COUNTS.queen} Deputy Secretary-General.`,
+    count: PHYSICAL_COUNTS.queen,
+    memberCount: MEMBER_COUNTS.queen,
+  },
+  {
+    pieceType: 'rook',
+    pieceLabel: 'Rook',
+    hierarchyTitle: 'Advisors, USG & IT Co-Heads',
+    scopeDescription: `4 pieces (A8, A1, H8, H1) · ${MEMBER_COUNTS.rook} officers incl. IT Co-Heads.`,
+    count: PHYSICAL_COUNTS.rook,
+    memberCount: MEMBER_COUNTS.rook,
+  },
+  {
+    pieceType: 'bishop',
+    pieceLabel: 'Bishop',
+    hierarchyTitle: 'Department Heads',
+    scopeDescription: `4 pieces (C8, F8, C1, F1) · ${MEMBER_COUNTS.bishop} Heads grouped by dept.`,
+    count: PHYSICAL_COUNTS.bishop,
+    memberCount: MEMBER_COUNTS.bishop,
+  },
+  {
+    pieceType: 'knight',
+    pieceLabel: 'Knight',
+    hierarchyTitle: 'Department Co-Heads',
+    scopeDescription: `4 pieces (B8, G8, B1, G1) · ${MEMBER_COUNTS.knight} Co-Heads grouped by dept.`,
+    count: PHYSICAL_COUNTS.knight,
+    memberCount: MEMBER_COUNTS.knight,
+  },
+  {
+    pieceType: 'pawn',
+    pieceLabel: 'Pawn',
+    hierarchyTitle: 'Members & Dept Leaders',
+    scopeDescription: `16 pieces (Rank 7 & Rank 2) · ${MEMBER_COUNTS.pawn} same-dept officers & members.`,
+    count: PHYSICAL_COUNTS.pawn,
+    memberCount: MEMBER_COUNTS.pawn,
+  },
+];
 
 export function getMemberBySquare(
   row: number,

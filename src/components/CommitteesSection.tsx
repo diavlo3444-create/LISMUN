@@ -21,13 +21,7 @@ interface PublishedCommittee {
   capacity: number;
 }
 
-interface CommitteesSectionProps {
-  onRegisterInterest: () => void;
-}
-
-export const CommitteesSection: React.FC<CommitteesSectionProps> = ({
-  onRegisterInterest,
-}) => {
+export const CommitteesSection: React.FC = () => {
   const sectionRef = useRef<HTMLElement>(null);
   const [liveCommittees, setLiveCommittees] = useState<PublishedCommittee[]>([]);
 
@@ -127,13 +121,9 @@ export const CommitteesSection: React.FC<CommitteesSectionProps> = ({
                   <span className="font-mono text-[10px] text-[#D5BD8B] uppercase">
                     Chair: {c.chair_name}
                   </span>
-                  <button
-                    type="button"
-                    onClick={onRegisterInterest}
-                    className="font-mono text-[11px] text-[#83B5ED] uppercase transition-colors hover:text-[#D5BD8B]"
-                  >
-                    Apply →
-                  </button>
+                  <span className="font-mono text-[11px] tabular-nums text-[#83B5ED]/85 uppercase">
+                    {c.capacity} Seats
+                  </span>
                 </div>
               </div>
             ))}
@@ -172,15 +162,6 @@ export const CommitteesSection: React.FC<CommitteesSectionProps> = ({
                 </p>
 
                 <div className="mt-8 flex flex-wrap items-center gap-6 border-t border-[#263D59]/60 pt-6">
-                  <button
-                    type="button"
-                    onClick={onRegisterInterest}
-                    className="atlas-btn-gold inline-flex items-center gap-3 bg-[#071426] px-6 py-3.5 font-sans text-xs font-medium tracking-[0.16em] text-[#E8E1D2] uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
-                  >
-                    <span>Register Early Interest</span>
-                    <ArrowRight className="atlas-btn-arrow h-4 w-4 text-[#D5BD8B]" />
-                  </button>
-
                   <a
                     href="/learn"
                     onClick={(e) => {
@@ -188,9 +169,10 @@ export const CommitteesSection: React.FC<CommitteesSectionProps> = ({
                       e.preventDefault();
                       navigate('/learn');
                     }}
-                    className="font-mono text-xs tracking-[0.16em] text-[#83B5ED] uppercase underline-offset-4 transition-colors hover:text-[#D5BD8B] hover:underline"
+                    className="atlas-btn-gold inline-flex items-center gap-3 bg-[#071426] px-6 py-3.5 font-sans text-xs font-medium tracking-[0.16em] text-[#E8E1D2] uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
                   >
-                    Study the MUN Delegate Handbook →
+                    <span>Study the MUN Delegate Handbook</span>
+                    <ArrowRight className="atlas-btn-arrow h-4 w-4 text-[#D5BD8B]" />
                   </a>
                 </div>
               </div>

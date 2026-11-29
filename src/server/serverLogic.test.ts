@@ -232,7 +232,7 @@ test('Vercel entrypoint normalizes rewritten multi-segment /api/* paths and verc
   for (const spaPath of ['/', '/admin', '/admin/overview', '/super-admin', '/head', '/eb', '/apply', '/eb-signup']) {
     assert.equal(spaRegex.test(spaPath), true, `Expected SPA rewrite to match ${spaPath}`);
   }
-  for (const apiOrAsset of ['/api', '/api/health', '/api/super-admin/test-mode/launch', '/assets/index.js', '/src/assets/logo.png']) {
+  for (const apiOrAsset of ['/api', '/api/health', '/api/super-admin/test-mode/launch', '/assets/index.js', '/src/assets/logo.png', '/favicon.ico', '/favicon.svg', '/apple-touch-icon.png', '/site.webmanifest']) {
     assert.equal(spaRegex.test(apiOrAsset), false, `Expected SPA rewrite NOT to match ${apiOrAsset}`);
   }
 });
@@ -987,7 +987,8 @@ test('SEO architecture provides factual Riyadh MUN metadata, valid JSON-LD witho
   const homeSeo = resolveRouteSeo('/');
   assert.equal(homeSeo.indexable, true);
   assert.equal(homeSeo.canonicalUrl, `${SITE_URL}/`);
-  assert.ok(homeSeo.title.includes('Riyadh'));
+  assert.equal(homeSeo.title, 'LISMUN | Model United Nations');
+  assert.ok(homeSeo.description.includes('Riyadh'));
   assert.ok(homeSeo.description.length >= 120 && homeSeo.description.length <= 165);
   assert.equal(
     homeSeo.jsonLd.some((item) => item['@type'] === 'Event'),

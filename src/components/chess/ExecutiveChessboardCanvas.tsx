@@ -796,6 +796,7 @@ export const ExecutiveChessboardCanvas: React.FC<
     <div
       ref={containerRef}
       data-testid="executive-chessboard-stage"
+      data-piece-count={BOARD_STARTING_SQUARES.length}
       data-selected-member={selectedMemberId ?? ''}
       data-selected-square={selectedSquareNotation ?? ''}
       data-active-department={activeDepartment ?? 'ALL'}
@@ -831,9 +832,10 @@ export const ExecutiveChessboardCanvas: React.FC<
         <div className="pointer-events-none absolute top-3 left-3 z-10 max-w-[85%] border border-[#B89A62]/45 bg-[#040D1B]/95 px-3.5 py-2">
           <p className="font-mono text-[10px] tracking-[0.14em] text-[#83B5ED] uppercase">
             Square {hoveredSquareInfo.square.squareNotation} ·{' '}
+            {hoveredSquareInfo.square.department}
             {hoveredSquareInfo.members.length > 1
-              ? `${hoveredSquareInfo.members.length} Assigned Members`
-              : hoveredSquareInfo.members[0].department}
+              ? ` · ${hoveredSquareInfo.members.length} Members`
+              : ''}
           </p>
           <p className="mt-0.5 truncate font-display text-lg font-medium text-[#E8E1D2]">
             {hoveredSquareInfo.members.length > 1
@@ -842,9 +844,9 @@ export const ExecutiveChessboardCanvas: React.FC<
           </p>
           <p className="truncate font-sans text-[11px] text-[#D5BD8B]">
             {hoveredSquareInfo.members.length > 1
-              ? `Click piece to inspect all ${hoveredSquareInfo.members.length} members`
+              ? `Click piece to select from ${hoveredSquareInfo.members.length} ${hoveredSquareInfo.square.department} members`
               : hoveredSquareInfo.isSharedCourtMirror
-                ? `${hoveredSquareInfo.members[0].officialPosition} · Paired with D1 Queen Court`
+                ? `${hoveredSquareInfo.members[0].officialPosition} · Shared DSG Court (D8 ↔ D1)`
                 : hoveredSquareInfo.members[0].officialPosition}
           </p>
         </div>
@@ -879,7 +881,7 @@ export const ExecutiveChessboardCanvas: React.FC<
           <button
             type="button"
             onClick={() => {
-              onSelectMember(null);
+              onSelectMember(null, null);
               if (onResetView) {
                 onResetView();
               } else {

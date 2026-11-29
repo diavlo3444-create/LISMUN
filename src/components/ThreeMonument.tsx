@@ -16,7 +16,7 @@ import {
 } from '../utils/sculptureBuilder';
 
 interface ThreeMonumentProps {
-  onOpenRegistration: () => void;
+  onApply: () => void;
   introComplete?: boolean;
   introRunId?: number;
   onIntroComplete?: () => void;
@@ -73,7 +73,7 @@ function applyPiecePose(group: THREE.Group, pose: PiecePoseState): void {
 }
 
 export const ThreeMonument: React.FC<ThreeMonumentProps> = ({
-  onOpenRegistration,
+  onApply,
   introComplete = true,
   introRunId = 0,
   onIntroComplete,
@@ -990,11 +990,11 @@ export const ThreeMonument: React.FC<ThreeMonumentProps> = ({
               {hasAnyActiveState && (
                 <button
                   type="button"
-                  data-testid="monument-register-btn"
-                  onClick={onOpenRegistration}
+                  data-testid="monument-apply-btn"
+                  onClick={onApply}
                   className="inline-flex items-center gap-1.5 border border-[#D5BD8B]/65 bg-[#0D1E36] px-3.5 py-1.5 font-mono text-[10.5px] tracking-[0.18em] text-[#E8E1D2] uppercase transition-colors hover:bg-[#132948] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
                 >
-                  <span>Register</span>
+                  <span>Apply</span>
                   <ArrowRight className="h-3 w-3 text-[#D5BD8B]" />
                 </button>
               )}

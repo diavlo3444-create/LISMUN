@@ -8,14 +8,14 @@ export const ApplySection: React.FC = () => {
       id="apply"
       className="relative z-[2] border-t border-[#B89A62]/30 bg-[radial-gradient(ellipse_75%_45%_at_50%_0%,rgba(131,181,237,0.085),transparent_68%)] bg-[#030914]/82 pt-12 pb-24 md:pt-16 md:pb-32"
     >
-      <OrnamentalGoldDivider label="Secretariat & Staff Recruitment" className="mb-14 md:mb-18" />
+      <OrnamentalGoldDivider label="Organizing Team Recruitment" className="mb-14 md:mb-16" />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10">
-        <div className="mx-auto max-w-4xl pb-10">
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#B89A62]/30 pb-7">
-            <div>
+        <div className="pb-10">
+          <div className="flex flex-col justify-between gap-6 border-b border-[#B89A62]/30 pb-8 lg:flex-row lg:items-end">
+            <div className="max-w-3xl">
               <div className="flex items-center gap-3">
                 <p className="font-mono text-xs tracking-[0.26em] text-[#83B5ED] uppercase">
-                  07 · Organizing Team Applications
+                  04 · Organizing Team Applications
                 </p>
                 <LaurelWreathAccent size={40} />
               </div>
@@ -28,9 +28,8 @@ export const ApplySection: React.FC = () => {
               </h2>
             </div>
             <p className="max-w-md font-sans text-sm leading-relaxed text-[#E8E1D2]/75">
-              Apply below to join the Media, Volunteers, Press, or Security
-              teams for Leadership International School MUN Session I in Riyadh,
-              Saudi Arabia without leaving the conference page.
+              Choose your department—Media, Volunteers, Press, or Security—complete your
+              applicant profile, and submit your dossier directly on the page.
             </p>
           </div>
         </div>

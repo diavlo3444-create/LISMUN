@@ -877,6 +877,7 @@ export function createChessPieceKit(
         boardCol: member.boardCol,
         pieceType: member.pieceType,
         side: member.side,
+        department: member.department,
       },
       member.id
     );

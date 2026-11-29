@@ -101,19 +101,6 @@ const MOOD_PROFILES: Record<AtlasSectionId, SectionMoodProfile> = {
     gridOpacity: 0.22,
     tintColor: 'rgba(6, 17, 34, 0.2)',
   },
-  registration: {
-    brassX: 50,
-    brassY: 40,
-    brassOpacity: 0.24,
-    brassScale: 1.14,
-    lapisX: 50,
-    lapisY: 78,
-    lapisOpacity: 0.18,
-    lapisScale: 1.02,
-    ringOpacity: 0.21,
-    gridOpacity: 0.35,
-    tintColor: 'rgba(20, 26, 38, 0.16)',
-  },
   apply: {
     brassX: 32,
     brassY: 46,
@@ -343,7 +330,7 @@ export const ScrollAtlasBackdrop: React.FC<ScrollAtlasBackdropProps> = ({
       {/* Subtle Golden World Map Graticule Backdrop */}
       <GoldenWorldMapBackdrop
         className={`absolute inset-0 h-full w-full transition-opacity duration-1000 ${
-          activeSection === 'hero' || activeSection === 'registration'
+          activeSection === 'hero' || activeSection === 'apply'
             ? 'opacity-45'
             : activeSection === 'about' || activeSection === 'experience'
             ? 'opacity-20'

@@ -12,10 +12,19 @@ export const LISMUN_EMBLEM_IMAGE_PATH =
 
 export const ATLAS_NAV_ITEMS: AtlasNavItem[] = [
   { id: 'about', label: 'About', roman: 'I', coordinate: '46°12′N 06°09′E' },
-  { id: 'experience', label: 'Experience', roman: 'II', coordinate: '52°04′N 04°18′E' },
+  { id: 'experience', label: 'Handbook', roman: 'II', coordinate: '52°04′N 04°18′E' },
   { id: 'committees', label: 'Committees', roman: 'III', coordinate: '40°45′N 73°58′W' },
-  { id: 'secretariat', label: 'Secretariat', roman: 'IV', coordinate: '48°12′N 16°22′E' },
-  { id: 'numbers', label: 'In Numbers', roman: 'V', coordinate: '01°17′S 36°49′E' },
+  { id: 'apply', label: 'Team Apps', roman: 'IV', coordinate: '24°42′N 46°40′E' },
+  { id: 'secretariat', label: 'Secretariat', roman: 'V', coordinate: '48°12′N 16°22′E' },
+];
+
+export const ATLAS_FOOTER_ITEMS: AtlasNavItem[] = [
+  { id: 'about', label: 'About', roman: 'I', coordinate: '46°12′N 06°09′E' },
+  { id: 'experience', label: 'Delegate Handbook', roman: 'II', coordinate: '52°04′N 04°18′E' },
+  { id: 'committees', label: 'Committees', roman: 'III', coordinate: '40°45′N 73°58′W' },
+  { id: 'apply', label: 'Team Applications', roman: 'IV', coordinate: '24°42′N 46°40′E' },
+  { id: 'secretariat', label: 'Executive Board', roman: 'V', coordinate: '48°12′N 16°22′E' },
+  { id: 'numbers', label: 'In Numbers', roman: 'VI', coordinate: '01°17′S 36°49′E' },
 ];
 
 export const ABOUT_CHAPTERS: AtlasChapter[] = [
@@ -377,9 +386,10 @@ export const ATLAS_LEDGER_METRICS: AtlasMetric[] = [
   {
     id: 'delegate-registry',
     value: null,
-    displayFallback: 'OPEN',
+    displayFallback: 'TBA',
+    romanLabel: 'STATUS',
     label: 'Delegate & Delegation Registry',
-    detail: 'Official delegate headcount and participating school delegation figures in Riyadh publish upon close of registration.',
-    verifiedNote: 'Pending Close of Session I Registry',
+    detail: 'Delegate and school delegation applications for Session I in Riyadh are not open yet; organizing team recruitment is open now in Section 04.',
+    verifiedNote: 'Delegate Intake Forthcoming',
   },
 ];

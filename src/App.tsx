@@ -8,7 +8,6 @@ import { FooterSection } from './components/FooterSection';
 import { HeroSection } from './components/HeroSection';
 import { Navbar } from './components/Navbar';
 import { NumbersSection } from './components/NumbersSection';
-import { RegistrationSection } from './components/RegistrationSection';
 import { ScrollAtlasBackdrop } from './components/ScrollAtlasBackdrop';
 import { SecretariatSection } from './components/SecretariatSection';
 import type { AtlasSectionId } from './types/atlas';
@@ -23,10 +22,9 @@ const SECTION_ORDER: AtlasSectionId[] = [
   'about',
   'experience',
   'committees',
+  'apply',
   'secretariat',
   'numbers',
-  'registration',
-  'apply',
 ];
 
 function shouldBypassIntroOnLoad(): boolean {
@@ -43,8 +41,6 @@ export default function App() {
   );
   const [introRunId, setIntroRunId] = useState<number>(0);
   const [activeSection, setActiveSection] = useState<AtlasSectionId>('hero');
-  const [registrationModalOpen, setRegistrationModalOpen] =
-    useState<boolean>(false);
 
   useEffect(() => {
     ensureGsapRegistered();
@@ -117,7 +113,7 @@ export default function App() {
         activeSection={activeSection}
         visible={introComplete}
         onNavigate={navigateToSection}
-        onOpenRegistration={() => setRegistrationModalOpen(true)}
+        onApply={() => navigateToSection('apply')}
       />
 
       <main className="relative z-[2]">
@@ -126,36 +122,25 @@ export default function App() {
           introRunId={introRunId}
           onIntroComplete={handleIntroComplete}
           onNavigate={navigateToSection}
-          onOpenRegistration={() => setRegistrationModalOpen(true)}
+          onApply={() => navigateToSection('apply')}
         />
 
         <AboutSection />
 
         <ExperienceSection />
 
-        <CommitteesSection
-          onRegisterInterest={() => setRegistrationModalOpen(true)}
-        />
+        <CommitteesSection />
+
+        <ApplySection />
 
         <SecretariatSection />
 
         <NumbersSection />
-
-        <RegistrationSection
-          isModalOpen={registrationModalOpen}
-          preselectedCommitteeId="tba"
-          onOpenModal={() => setRegistrationModalOpen(true)}
-          onCloseModal={() => setRegistrationModalOpen(false)}
-          onApplyNavigate={() => navigateToSection('apply')}
-        />
-
-        <ApplySection />
       </main>
 
       <FooterSection
         onNavigate={navigateToSection}
         onReplayIntro={handleReplayIntro}
-        onOpenRegistration={() => setRegistrationModalOpen(true)}
       />
     </div>
   );

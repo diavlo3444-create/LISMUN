@@ -35,10 +35,10 @@ test('isPointVisibleOnHemisphere distinguishes front vs back hemisphere', () => 
 });
 
 test('computeSectionNavProgress returns normalized 0..1 progress across ordered sections', () => {
-  const sections = ['hero', 'about', 'experience', 'committees', 'registration'] as const;
+  const sections = ['hero', 'about', 'experience', 'committees', 'apply'] as const;
   assert.equal(computeSectionNavProgress('hero', [...sections]), 0);
   assert.equal(computeSectionNavProgress('experience', [...sections]), 0.5);
-  assert.equal(computeSectionNavProgress('registration', [...sections]), 1);
+  assert.equal(computeSectionNavProgress('apply', [...sections]), 1);
 });
 
 test('validateRegistration enforces required fields and delegation bounds', () => {
