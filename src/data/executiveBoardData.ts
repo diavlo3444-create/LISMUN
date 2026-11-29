@@ -816,6 +816,60 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   ),
 ];
 
+/**
+ * A rendered board square backed by one or more executive-board assignments.
+ * Coordinates and piece attributes remain sourced from EXECUTIVE_BOARD_MEMBERS.
+ */
+export interface BoardStartingSquare {
+  boardRow: number;
+  boardCol: number;
+  squareNotation: string;
+  pieceType: ChessPieceType;
+  side: ChessSide;
+}
+
+/**
+ * Build the occupied board positions from the existing member assignments.
+ * This intentionally does not rewrite or relocate any member records.
+ */
+export const BOARD_STARTING_SQUARES: readonly BoardStartingSquare[] = (() => {
+  const bySquare = new Map<string, BoardStartingSquare>();
+
+  for (const member of EXECUTIVE_BOARD_MEMBERS) {
+    const key = `${member.boardRow},${member.boardCol}`;
+    if (!bySquare.has(key)) {
+      bySquare.set(key, {
+        boardRow: member.boardRow,
+        boardCol: member.boardCol,
+        squareNotation: member.squareNotation,
+        pieceType: member.pieceType,
+        side: member.side,
+      });
+    }
+  }
+
+  return [...bySquare.values()].sort(
+    (a, b) => a.boardRow - b.boardRow || a.boardCol - b.boardCol
+  );
+})();
+
+/**
+ * Return all people assigned to a square. The mirror flag is retained for
+ * compatibility with the chessboard renderer; no synthetic mirror members
+ * are created, so every displayed person remains an actual EB data record.
+ */
+export function getSquareDisplayMembers(
+  row: number,
+  col: number
+): { members: ExecutiveBoardMember[]; isSharedCourtMirror: boolean } {
+  return {
+    members: EXECUTIVE_BOARD_MEMBERS.filter(
+      (member) => member.boardRow === row && member.boardCol === col
+    ),
+    isSharedCourtMirror: false,
+  };
+}
+
 export const EXECUTIVE_DEPARTMENTS: readonly string[] = [
   'SECRETARIES',
   'LOGISTICS',
