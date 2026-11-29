@@ -17,6 +17,11 @@ const PublicApplicationPage = lazy(() =>
     default: m.PublicApplicationPage,
   }))
 );
+const MunGuidePage = lazy(() =>
+  import('../components/MunGuidePage').then((m) => ({
+    default: m.MunGuidePage,
+  }))
+);
 const PortalLoginPage = lazy(() =>
   import('../portals/PortalLoginPages').then((m) => ({
     default: m.PortalLoginPage,
@@ -191,7 +196,9 @@ const RouteRenderer: React.FC = () => {
           </div>
         }
       >
-        {pathname === '/setup' ? (
+        {pathname === '/learn' || pathname === '/learn/' ? (
+          <MunGuidePage />
+        ) : pathname === '/setup' ? (
           <SuperAdminSetupPage />
         ) : pathname === '/apply' ? (
           <PublicApplicationPage />

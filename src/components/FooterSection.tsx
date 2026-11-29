@@ -155,6 +155,18 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
                   VII. Team Member Applications
                 </a>
               </li>
+              <li>
+                <a
+                  href="/learn"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate('/learn');
+                  }}
+                  className="font-sans text-[#D5BD8B] transition-colors hover:text-[#E8E1D2]"
+                >
+                  New to MUN? Beginner&rsquo;s Guide
+                </a>
+              </li>
             </ul>
           </div>
 
