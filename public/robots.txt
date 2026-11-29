@@ -1,0 +1,108 @@
+# LISMUN — Leadership International School Model United Nations (Riyadh, Saudi Arabia)
+# Official site: https://lismun.vercel.app
+
+User-agent: Googlebot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /super-admin
+Disallow: /head
+Disallow: /eb
+Disallow: /staff
+Disallow: /portal
+Disallow: /login
+Disallow: /setup
+Disallow: /pass
+Disallow: /scanner
+
+User-agent: Bingbot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /super-admin
+Disallow: /head
+Disallow: /eb
+Disallow: /staff
+Disallow: /portal
+Disallow: /login
+Disallow: /setup
+Disallow: /pass
+Disallow: /scanner
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /super-admin
+Disallow: /portal
+Disallow: /login
+Disallow: /setup
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /super-admin
+Disallow: /portal
+Disallow: /login
+Disallow: /setup
+
+User-agent: GPTBot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /super-admin
+Disallow: /portal
+Disallow: /login
+Disallow: /setup
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /super-admin
+Disallow: /portal
+Disallow: /login
+Disallow: /setup
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /super-admin
+Disallow: /portal
+Disallow: /login
+Disallow: /setup
+
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /super-admin
+Disallow: /head
+Disallow: /eb
+Disallow: /staff
+Disallow: /team-members
+Disallow: /portal
+Disallow: /login
+Disallow: /super-admin-login
+Disallow: /admin-login
+Disallow: /head-login
+Disallow: /eb-login
+Disallow: /security-login
+Disallow: /staff-login
+Disallow: /team-signup
+Disallow: /signup
+Disallow: /eb-signup
+Disallow: /account-setup
+Disallow: /head-setup
+Disallow: /setup
+Disallow: /pass
+Disallow: /scanner
+Disallow: /scanner-desk
+Disallow: /security
+Disallow: /volunteer
+Disallow: /media
+Disallow: /preview
+
+Sitemap: https://lismun.vercel.app/sitemap.xml

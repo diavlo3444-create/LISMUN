@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './AuthContext';
 import { navigate, usePathname } from './router';
+import { useSeo } from './useSeo';
 import {
   LoadingSkeleton,
   PortalErrorBoundary,
@@ -18,7 +19,7 @@ const PublicApplicationPage = lazy(() =>
   }))
 );
 const MunGuidePage = lazy(() =>
-  import('../components/MunGuidePage').then((m) => ({
+  import('../portals/MunGuidePage').then((m) => ({
     default: m.MunGuidePage,
   }))
 );
@@ -181,6 +182,7 @@ const PortalGuard: React.FC<{
 
 const RouteRenderer: React.FC = () => {
   const pathname = usePathname();
+  useSeo(pathname);
 
   // Preserved Living Atlas Public Conference Website
   if (pathname === '/' || pathname === '/preview') {

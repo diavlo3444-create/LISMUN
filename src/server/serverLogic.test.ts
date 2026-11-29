@@ -974,3 +974,69 @@ test('Security application end-to-end API flow: upload proof, submit conditional
     else process.env.DATABASE_URL = prevDbUrl;
   }
 });
+
+test('SEO architecture provides factual Riyadh MUN metadata, valid JSON-LD without fake Event data, noindex portal gates, and valid robots.txt + sitemap.xml', async () => {
+  const {
+    INDEXABLE_ROUTES,
+    MUN_GUIDE_FAQS,
+    SITE_URL,
+    injectRouteSeoIntoHtml,
+    resolveRouteSeo,
+  } = await import('../shared/seo.ts');
+
+  const homeSeo = resolveRouteSeo('/');
+  assert.equal(homeSeo.indexable, true);
+  assert.equal(homeSeo.canonicalUrl, `${SITE_URL}/`);
+  assert.ok(homeSeo.title.includes('Riyadh'));
+  assert.ok(homeSeo.description.length >= 120 && homeSeo.description.length <= 165);
+  assert.equal(
+    homeSeo.jsonLd.some((item) => item['@type'] === 'Event'),
+    false,
+    'Homepage JSON-LD must not emit fabricated Event dates or street addresses while Session I is TBA'
+  );
+  const orgSchema = homeSeo.jsonLd.find(
+    (item) => item['@type'] === 'EducationalOrganization'
+  ) as { address?: { addressLocality?: string; addressCountry?: string } } | undefined;
+  assert.equal(orgSchema?.address?.addressLocality, 'Riyadh');
+  assert.equal(orgSchema?.address?.addressCountry, 'SA');
+
+  const learnSeo = resolveRouteSeo('/learn');
+  assert.equal(learnSeo.indexable, true);
+  assert.equal(learnSeo.canonicalUrl, `${SITE_URL}/learn`);
+  const faqSchema = learnSeo.jsonLd.find(
+    (item) => item['@type'] === 'FAQPage'
+  ) as { mainEntity?: unknown[] } | undefined;
+  assert.equal(faqSchema?.mainEntity?.length, MUN_GUIDE_FAQS.length);
+
+  for (const privatePath of ['/admin', '/super-admin', '/login', '/portal', '/head', '/eb', '/staff', '/setup']) {
+    const portalSeo = resolveRouteSeo(privatePath);
+    assert.equal(portalSeo.indexable, false);
+    assert.equal(portalSeo.robots, 'noindex, nofollow');
+    assert.equal(portalSeo.jsonLd.length, 0);
+  }
+
+  const baseIndexHtml = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
+  for (const route of INDEXABLE_ROUTES) {
+    const rendered = injectRouteSeoIntoHtml(baseIndexHtml, route);
+    const seo = resolveRouteSeo(route);
+    assert.ok(rendered.includes(`<link rel="canonical" href="${seo.canonicalUrl}" />`));
+    const escapedTitle = seo.title.replace(/&/g, '&amp;');
+    assert.ok(rendered.includes(`<title>${escapedTitle}</title>`));
+    assert.ok(rendered.includes('<h1>'));
+  }
+
+  const robotsTxt = fs.readFileSync(path.resolve(process.cwd(), 'public/robots.txt'), 'utf8');
+  assert.ok(robotsTxt.includes('User-agent: Googlebot'));
+  assert.ok(robotsTxt.includes('User-agent: Bingbot'));
+  assert.ok(robotsTxt.includes('User-agent: OAI-SearchBot'));
+  assert.ok(robotsTxt.includes('User-agent: PerplexityBot'));
+  assert.ok(robotsTxt.includes(`Sitemap: ${SITE_URL}/sitemap.xml`));
+  assert.ok(robotsTxt.includes('Disallow: /admin'));
+
+  const sitemapXml = fs.readFileSync(path.resolve(process.cwd(), 'public/sitemap.xml'), 'utf8');
+  for (const route of INDEXABLE_ROUTES) {
+    const expectedUrl = `${SITE_URL}${route === '/' ? '/' : route}`;
+    assert.ok(sitemapXml.includes(`<loc>${expectedUrl}</loc>`), `Sitemap missing ${expectedUrl}`);
+  }
+});
+

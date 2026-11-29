@@ -28,8 +28,8 @@ export const ABOUT_CHAPTERS: AtlasChapter[] = [
     coordinates: '40°44′56″N · 73°58′04″W',
     lonLat: [-73.968, 40.749],
     zoomScale: 1.45,
-    body: 'Leadership International School MUN convenes student diplomats in an institutional forum modeled on classical multilateral statecraft. Every committee session treats negotiation as cartography: mapping competing national interests until common ground emerges.',
-    caption: 'Fig. I — Western Atlantic Diplomatic Meridian & Sovereign Assembly Axis',
+    body: 'Hosted by Leadership International School in Riyadh, Saudi Arabia, LISMUN convenes student diplomats in an institutional forum modeled on classical multilateral statecraft. Every committee session treats negotiation as cartography: mapping competing national interests until common ground emerges.',
+    caption: 'Fig. I — Riyadh Diplomatic Initiative & Western Atlantic Assembly Axis',
   },
   {
     id: 'geneva-concord',
@@ -354,7 +354,7 @@ export const ATLAS_LEDGER_METRICS: AtlasMetric[] = [
     displayFallback: 'I',
     romanLabel: 'SESSION',
     label: 'Session I Sovereign Assembly',
-    detail: 'The founding edition of Leadership International School MUN, anchored by the Roman numeral I upon its crest.',
+    detail: 'The founding Model United Nations edition of Leadership International School MUN in Riyadh, Saudi Arabia, anchored by the Roman numeral I upon its crest.',
     verifiedNote: 'Verified from LISMUN Institutional Charter',
   },
   {
@@ -371,7 +371,7 @@ export const ATLAS_LEDGER_METRICS: AtlasMetric[] = [
     displayFallback: 'TBA',
     romanLabel: 'STATUS',
     label: 'Conference Committees',
-    detail: 'All Leadership International School MUN committees, council mandates, and agenda dossiers for Session I are currently to be announced.',
+    detail: 'All Leadership International School MUN Riyadh committees, council mandates, and agenda dossiers for Session I are currently to be announced.',
     verifiedNote: 'Session I Committee Roster Pending',
   },
   {
@@ -379,7 +379,7 @@ export const ATLAS_LEDGER_METRICS: AtlasMetric[] = [
     value: null,
     displayFallback: 'OPEN',
     label: 'Delegate & Delegation Registry',
-    detail: 'Official delegate headcount and participating country matrix figures publish upon close of registration.',
+    detail: 'Official delegate headcount and participating school delegation figures in Riyadh publish upon close of registration.',
     verifiedNote: 'Pending Close of Session I Registry',
   },
 ];

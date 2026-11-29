@@ -7,6 +7,7 @@ import {
 } from '../utils/atlasAnimations';
 import { BritusEmblem } from './BritusEmblem';
 import { LaurelWreathAccent, OrnamentalGoldDivider } from './LuxuryOrnaments';
+import { navigate } from '../client/router';
 
 interface PublishedCommittee {
   id: string;
@@ -99,7 +100,8 @@ export const CommitteesSection: React.FC<CommitteesSectionProps> = ({
           </div>
           <p className="max-w-md font-sans text-sm leading-relaxed text-[#E8E1D2]/75">
             Official council selections, mandates, and study guides for Leadership
-            International School MUN Session I will be published upon formal release.
+            International School MUN Session I in Riyadh, Saudi Arabia will be
+            published upon formal release.
           </p>
         </div>
 
@@ -151,7 +153,7 @@ export const CommitteesSection: React.FC<CommitteesSectionProps> = ({
 
               <div className="border-t border-[#263D59]/60 pt-8 lg:col-span-8 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-12">
                 <p className="font-mono text-xs tracking-[0.26em] text-[#B89A62] uppercase">
-                  Session I Committee Roster
+                  Session I Committee Roster · Riyadh MUN
                 </p>
 
                 <p className="mt-4 font-display text-6xl leading-none font-medium tracking-[0.06em] text-[#D5BD8B] md:text-7xl">
@@ -164,9 +166,9 @@ export const CommitteesSection: React.FC<CommitteesSectionProps> = ({
 
                 <p className="mt-4 max-w-2xl font-sans text-base leading-relaxed text-[#E8E1D2]/78">
                   The Academic Directorate is finalizing the official lineup of
-                  assemblies, specialized councils, and background dossiers. All
-                  registered delegates and delegations will receive notice as soon as
-                  the committee roster is announced.
+                  assemblies, specialized councils, and background dossiers for our
+                  Riyadh Model United Nations conference. Registered delegates and
+                  school delegations will receive notice as soon as committees publish.
                 </p>
 
                 <div className="mt-8 flex flex-wrap items-center gap-6 border-t border-[#263D59]/60 pt-6">
@@ -179,9 +181,17 @@ export const CommitteesSection: React.FC<CommitteesSectionProps> = ({
                     <ArrowRight className="atlas-btn-arrow h-4 w-4 text-[#D5BD8B]" />
                   </button>
 
-                  <span className="font-mono text-xs tracking-[0.18em] text-[#B89A62]/85 uppercase">
-                    Status · TBA Ahead of Session I
-                  </span>
+                  <a
+                    href="/learn"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      navigate('/learn');
+                    }}
+                    className="font-mono text-xs tracking-[0.16em] text-[#83B5ED] uppercase underline-offset-4 transition-colors hover:text-[#D5BD8B] hover:underline"
+                  >
+                    Study the MUN Delegate Handbook →
+                  </a>
                 </div>
               </div>
             </div>

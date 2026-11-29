@@ -9,6 +9,7 @@ import {
 } from '../utils/atlasAnimations';
 import { ThreeMonument } from './ThreeMonument';
 import { LaurelWreathAccent } from './LuxuryOrnaments';
+import { navigate } from '../client/router';
 
 interface HeroSectionProps {
   introComplete: boolean;
@@ -106,7 +107,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               className="mb-5 flex items-center gap-3 font-mono text-[11px] tracking-[0.24em] text-[#D5BD8B] uppercase lg:mb-6"
             >
               <span className="h-1.5 w-1.5 rotate-45 bg-[#9E2530] ring-1 ring-[#D5BD8B]/70" aria-hidden="true" />
-              <span>LEADERSHIP INTERNATIONAL SCHOOL MUN · SESSION I</span>
+              <span>LEADERSHIP INTERNATIONAL SCHOOL MUN · RIYADH, SAUDI ARABIA · SESSION I</span>
             </div>
 
             <h1
@@ -129,9 +130,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               data-hero-stagger
               className="mt-5 max-w-xl font-sans text-base leading-relaxed text-[#E8E1D2]/78 md:text-lg lg:mt-7"
             >
-              An assembly of voices, nations, and ideas shaping the future
-              through diplomacy. Navigate a living archive of sovereign debate,
-              treaty statecraft, and global inquiry.
+              Leadership International School Model United Nations (LISMUN) convenes
+              student delegates in Riyadh, Saudi Arabia for Session I—an academic
+              forum of parliamentary debate, international policy research, resolution
+              drafting, and diplomatic training.
             </p>
 
             <div
@@ -155,6 +157,18 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 <span>Explore the Atlas</span>
                 <ArrowDownRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:translate-y-0.5" />
               </button>
+
+              <a
+                href="/learn"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  navigate('/learn');
+                }}
+                className="inline-flex items-center gap-2 py-2 font-mono text-[11px] tracking-[0.16em] text-[#83B5ED] uppercase underline-offset-4 transition-colors hover:text-[#D5BD8B] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
+              >
+                <span>Delegate Handbook</span>
+              </a>
             </div>
 
             <div
@@ -162,7 +176,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               className="mt-5 flex items-center gap-3 font-mono text-[11px] tracking-[0.18em] text-[#83B5ED]/85 uppercase lg:mt-6"
             >
               <LaurelWreathAccent size={36} />
-              <span>THE LIVING ATLAS · COMMITTEE ROSTER TBA FOR SESSION I</span>
+              <span>THE LIVING ATLAS · RIYADH MODEL UN · SESSION I ROSTER TBA</span>
             </div>
           </div>
 

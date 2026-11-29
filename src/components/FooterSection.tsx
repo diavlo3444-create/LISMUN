@@ -101,9 +101,9 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
               LISMUN
             </p>
             <p className="mt-3 max-w-sm font-sans text-sm leading-relaxed text-[#E8E1D2]/68">
-              Leadership International School MUN — The Living Atlas. Dedicated
-              to classical parliamentary diplomacy, disciplined research, and
-              global dialogue.
+              Leadership International School Model United Nations (LISMUN) in
+              Riyadh, Saudi Arabia. Dedicated to parliamentary diplomacy,
+              research, and open delegate education.
             </p>
             <button
               type="button"
@@ -145,8 +145,9 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
               </li>
               <li>
                 <a
-                  href="#apply"
+                  href="/apply"
                   onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                     e.preventDefault();
                     onNavigate('apply');
                   }}
@@ -159,12 +160,13 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
                 <a
                   href="/learn"
                   onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                     e.preventDefault();
                     navigate('/learn');
                   }}
                   className="font-sans text-[#D5BD8B] transition-colors hover:text-[#E8E1D2]"
                 >
-                  New to MUN? Beginner&rsquo;s Guide
+                  Delegate Handbook &amp; Beginner’s Guide
                 </a>
               </li>
             </ul>
@@ -177,20 +179,15 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
             <dl className="mt-4 space-y-3 text-sm">
               <div>
                 <dt className="font-mono text-[10px] tracking-[0.18em] text-[#E8E1D2]/50 uppercase">
-                  Diplomatic Inquiries
+                  Conference Location
                 </dt>
-                <dd className="mt-0.5 font-sans text-[#E8E1D2]/70">
-                  <span className="font-mono text-xs tracking-[0.18em] text-[#D5BD8B] uppercase">
-                    TBA
-                  </span>{' '}
-                  <span className="text-xs text-[#E8E1D2]/55">
-                    · Forthcoming
-                  </span>
+                <dd className="mt-0.5 font-sans text-[#E8E1D2]/80">
+                  Riyadh, Saudi Arabia · Leadership International School MUN
                 </dd>
               </div>
               <div>
                 <dt className="font-mono text-[10px] tracking-[0.18em] text-[#E8E1D2]/50 uppercase">
-                  Delegate Relations
+                  Diplomatic Inquiries
                 </dt>
                 <dd className="mt-0.5 font-sans text-[#E8E1D2]/70">
                   <span className="font-mono text-xs tracking-[0.18em] text-[#D5BD8B] uppercase">
@@ -214,11 +211,12 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
         </div>
 
         <div className="flex flex-col items-center justify-between gap-4 border-t border-[#263D59]/45 pt-8 font-mono text-[11px] tracking-[0.14em] text-[#E8E1D2]/45 sm:flex-row">
-          <p>© {new Date().getFullYear()} Leadership International School MUN.</p>
+          <p>© {new Date().getFullYear()} Leadership International School MUN · Riyadh, Saudi Arabia.</p>
           <div className="flex flex-wrap items-center justify-center gap-5">
             <a
-              href="#apply"
+              href="/apply"
               onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                 e.preventDefault();
                 onNavigate('apply');
               }}

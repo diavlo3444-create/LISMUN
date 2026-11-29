@@ -30,7 +30,9 @@ export const BritusEmblem: React.FC<BritusEmblemProps> = ({
         >
           <img
             src={LISMUN_EMBLEM_IMAGE_PATH}
-            alt="Leadership International School MUN Official Emblem"
+            alt="Leadership International School MUN (LISMUN) Riyadh Official Emblem"
+            loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             className="h-full w-full object-cover"
           />
@@ -58,7 +60,9 @@ export const BritusEmblem: React.FC<BritusEmblemProps> = ({
         {variant === 'layered' && (
           <img
             src={LISMUN_EMBLEM_IMAGE_PATH}
-            alt="Leadership International School MUN Official Emblem"
+            alt="Leadership International School MUN (LISMUN) Riyadh Official Emblem"
+            loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             className="absolute inset-0 h-full w-full rounded-full object-cover transition-opacity duration-700"
             style={{ opacity: sealOpacity }}

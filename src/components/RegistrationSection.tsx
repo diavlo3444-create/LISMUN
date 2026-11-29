@@ -341,7 +341,8 @@ export const RegistrationSection: React.FC<RegistrationSectionProps> = ({
             className="mx-auto mt-6 max-w-xl font-sans text-base leading-relaxed text-[#E8E1D2]/75"
           >
             Submit an individual delegate application or register a school
-            delegation for Leadership International School MUN Session I.
+            delegation for Leadership International School Model United Nations
+            (LISMUN) Session I in Riyadh, Saudi Arabia.
           </p>
 
           <div
@@ -359,13 +360,18 @@ export const RegistrationSection: React.FC<RegistrationSectionProps> = ({
               <ArrowRight className="atlas-btn-arrow h-4 w-4 text-[#D5BD8B]" />
             </button>
 
-            <button
-              type="button"
-              onClick={() => (onApplyNavigate ? onApplyNavigate() : navigate('/apply'))}
+            <a
+              href="/apply"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                if (onApplyNavigate) onApplyNavigate();
+                else navigate('/apply');
+              }}
               className="font-mono text-[11px] tracking-[0.2em] text-[#B89A62] uppercase underline-offset-4 hover:text-[#D5BD8B] hover:underline"
             >
               Apply for Media, Volunteers, Press, or Security Teams ↓
-            </button>
+            </a>
 
             {receipt && (
               <p className="font-mono text-[11px] tracking-[0.18em] text-[#D5BD8B]">
@@ -597,7 +603,7 @@ export const RegistrationSection: React.FC<RegistrationSectionProps> = ({
                       type="text"
                       value={countryOrCity}
                       onChange={(e) => setCountryOrCity(e.target.value)}
-                      placeholder="e.g. London, United Kingdom"
+                      placeholder="e.g. Riyadh, Saudi Arabia"
                       className="mt-2 w-full border border-[#263D59] bg-[#030914] px-3.5 py-2.5 font-sans text-sm text-[#E8E1D2] placeholder-[#E8E1D2]/30 focus:border-[#D5BD8B] focus:outline-none"
                     />
                     {errors.countryOrCity && (

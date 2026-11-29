@@ -20,11 +20,8 @@ import {
   EXECUTIVE_BOARD_MEMBERS,
   EXECUTIVE_DEPARTMENTS,
   FILE_LETTERS,
-  PDF_AMBIGUITIES_FOR_REVIEW,
-  fromSquareNotation,
+  getMemberBySquare,
   getMembersByDepartment,
-  getSquareDisplayMembers,
-  getStartingSquare,
   isLightSquare,
   type ChessPieceType,
   type ExecutiveBoardMember,
@@ -59,8 +56,6 @@ export const SecretariatSection: React.FC = () => {
 
   const [selectedMember, setSelectedMember] =
     useState<ExecutiveBoardMember | null>(null);
-  const [selectedSquareNotation, setSelectedSquareNotation] =
-    useState<string | null>(null);
   const [highlightedRank, setHighlightedRank] =
     useState<ChessPieceType | null>(null);
   const [activeDepartment, setActiveDepartment] = useState<string>('ALL');
@@ -115,14 +110,13 @@ export const SecretariatSection: React.FC = () => {
   // Keyboard Escape clears active piece selection back to full board
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && (selectedMember || selectedSquareNotation)) {
+      if (e.key === 'Escape' && selectedMember) {
         setSelectedMember(null);
-        setSelectedSquareNotation(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedMember, selectedSquareNotation]);
+  }, [selectedMember]);
 
   const filteredDirectoryMembers = useMemo(() => {
     const base =
@@ -146,41 +140,20 @@ export const SecretariatSection: React.FC = () => {
     ? EXECUTIVE_BOARD_MEMBERS.findIndex((m) => m.id === selectedMember.id)
     : -1;
 
-  const activeSquareResolution = useMemo(() => {
-    const notation = selectedSquareNotation ?? selectedMember?.squareNotation ?? null;
-    if (!notation) return null;
-    const { boardRow, boardCol } = fromSquareNotation(notation);
-    return getSquareDisplayMembers(boardRow, boardCol);
-  }, [selectedSquareNotation, selectedMember]);
-
-  const selectedSquareMembers = activeSquareResolution?.members ?? [];
-  const activeSquareInfo = activeSquareResolution?.square ?? null;
-  const isSharedCourtMirror = activeSquareResolution?.isSharedCourtMirror ?? false;
-
-  const selectBoardTarget = (
-    member: ExecutiveBoardMember | null,
-    squareNotation?: string | null
-  ) => {
-    setSelectedMember(member);
-    setSelectedSquareNotation(
-      squareNotation ?? (member ? member.squareNotation : null)
-    );
-  };
-
   const stepMember = (delta: number) => {
     if (EXECUTIVE_BOARD_MEMBERS.length === 0) return;
     if (selectedIndex === -1) {
-      selectBoardTarget(EXECUTIVE_BOARD_MEMBERS[0]);
+      setSelectedMember(EXECUTIVE_BOARD_MEMBERS[0]);
       return;
     }
     const nextIdx =
       (selectedIndex + delta + EXECUTIVE_BOARD_MEMBERS.length) %
       EXECUTIVE_BOARD_MEMBERS.length;
-    selectBoardTarget(EXECUTIVE_BOARD_MEMBERS[nextIdx]);
+    setSelectedMember(EXECUTIVE_BOARD_MEMBERS[nextIdx]);
   };
 
   const handleSelectMemberFromDirectory = (member: ExecutiveBoardMember) => {
-    selectBoardTarget(member, member.squareNotation);
+    setSelectedMember(member);
     stageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
 
@@ -224,11 +197,11 @@ export const SecretariatSection: React.FC = () => {
           </div>
 
           <p className="max-w-md font-sans text-sm leading-relaxed text-[#E8E1D2]/75">
-            One standard 8×8 diplomatic chessboard with all 32 starting pieces
-            housing all {EXECUTIVE_BOARD_MEMBERS.length} Executive Board members
-            from the LISMUN organizational chart—Black pieces along Ranks 8–7
-            and White pieces along Ranks 2–1. Orbit, filter by rank or
-            department, or select any piece to inspect everyone assigned to it.
+            One unified 8×8 diplomatic chessboard houses all{' '}
+            {EXECUTIVE_BOARD_MEMBERS.length} Executive Board members from the
+            LISMUN organizational chart—Secretaries presiding at the Rank 8
+            apex above 12 grouped department blocks. Orbit, filter by rank or
+            department, or select any piece to inspect its officeholder.
           </p>
         </div>
 
@@ -292,7 +265,7 @@ export const SecretariatSection: React.FC = () => {
           <div className="min-w-0 p-3 sm:p-4 lg:col-span-8">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border border-[#B89A62]/25 bg-[#040C1A] px-3 py-2">
               <span className="font-mono text-[10px] tracking-[0.14em] text-[#D5BD8B] uppercase">
-                Standard 8×8 Chessboard · 32 Pieces · {EXECUTIVE_BOARD_MEMBERS.length} Members
+                Single 8×8 Chessboard · 64 Alternating Squares · H1 Light
               </span>
               <div className="flex flex-wrap items-center gap-2">
                 {activeDepartment !== 'ALL' && (
@@ -301,19 +274,12 @@ export const SecretariatSection: React.FC = () => {
                     onClick={() => setActiveDepartment('ALL')}
                     className="border border-[#83B5ED]/45 bg-[#0A1C35] px-2 py-0.5 font-mono text-[10px] tracking-[0.1em] text-[#83B5ED] uppercase hover:border-[#83B5ED]"
                   >
-                    Filter: {activeDepartment} ×
+                    Zone: {activeDepartment} ×
                   </button>
                 )}
                 <span className="font-mono text-[10px] tracking-[0.14em] text-[#83B5ED]/85 uppercase">
-                  Black Top (8–7) · White Bottom (2–1)
+                  Rank 8 Apex · 12 Directorates
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setWebglFallback((prev) => !prev)}
-                  className="border border-[#B89A62]/35 bg-[#071426] px-2 py-0.5 font-mono text-[10px] tracking-[0.1em] text-[#D5BD8B] uppercase hover:border-[#D5BD8B]"
-                >
-                  {webglFallback ? '3D View' : '2D Grid'}
-                </button>
               </div>
             </div>
 
@@ -324,113 +290,69 @@ export const SecretariatSection: React.FC = () => {
               >
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[10px] tracking-[0.16em] text-[#83B5ED] uppercase">
-                    8 × 8 Executive Board Chessboard · 32 Starting Pieces · {EXECUTIVE_BOARD_MEMBERS.length} Members
+                    Single 8 × 8 Executive Board Chessboard · {EXECUTIVE_BOARD_MEMBERS.length} Pieces
                   </span>
                   <button
                     type="button"
                     onClick={() => setWebglFallback(false)}
                     className="border border-[#B89A62]/35 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] text-[#D5BD8B] uppercase hover:border-[#D5BD8B]"
                   >
-                    Open 3D View
+                    Retry 3D View
                   </button>
                 </div>
 
                 <div className="overflow-x-auto">
-                  <div className="min-w-[460px]">
-                    <div className="grid grid-cols-[20px_1fr] gap-1.5">
-                      <div className="grid grid-rows-8 gap-1 py-0.5">
-                        {Array.from({ length: BOARD_ROWS }).map((_, r) => (
-                          <div
-                            key={`rank-${r}`}
-                            className="flex items-center justify-center font-mono text-[10px] text-[#D5BD8B]/70"
-                          >
-                            {BOARD_ROWS - r}
-                          </div>
-                        ))}
-                      </div>
-                      <div className="grid grid-cols-8 gap-1 border border-[#B89A62]/35 bg-[#071324] p-1">
-                        {Array.from({ length: BOARD_ROWS }).map((_, r) =>
-                          Array.from({ length: BOARD_COLS }).map((__, c) => {
-                            const startingSq = getStartingSquare(r, c);
-                            const { members: squareMembers, isSharedCourtMirror: mirrorSq } =
-                              getSquareDisplayMembers(r, c);
-                            const primaryMember = squareMembers[0] ?? null;
-                            const lightSq = isLightSquare(r, c);
-                            const sqCode = `${FILE_LETTERS[c]}${BOARD_ROWS - r}`;
-                            const isSelected = selectedSquareNotation
-                              ? selectedSquareNotation === sqCode
-                              : !mirrorSq &&
-                                squareMembers.some((p) => p.id === selectedMember?.id);
-                            const isRankMatch =
-                              highlightedRank !== null &&
-                              startingSq?.pieceType === highlightedRank;
-                            const isDeptMatch =
-                              activeDepartment !== 'ALL' &&
-                              squareMembers.some(
-                                (p) =>
-                                  p.departments.includes(activeDepartment) ||
-                                  p.department === activeDepartment
-                              );
-                            return (
-                              <div
-                                key={`${r}-${c}`}
-                                className={`relative flex aspect-square items-center justify-center border ${
-                                  isSelected
-                                    ? 'border-[#F0DFB8] bg-[#16345C]'
-                                    : isDeptMatch || isRankMatch
-                                      ? 'border-[#83B5ED] bg-[#102949]'
-                                      : lightSq
-                                        ? 'border-[#B89A62]/45 bg-[#B89A62]/24'
-                                        : 'border-[#263D59]/60 bg-[#061122]'
-                                }`}
-                              >
-                                {startingSq ? (
-                                  <button
-                                    type="button"
-                                    title={
-                                      squareMembers.length > 0
-                                        ? `${sqCode} (${startingSq.pieceType}): ${squareMembers.map((person) => `${person.fullName} — ${person.officialPosition} (${person.department})`).join('; ')}`
-                                        : `${sqCode} (${startingSq.pieceType})`
-                                    }
-                                    onClick={() =>
-                                      selectBoardTarget(primaryMember, startingSq.squareNotation)
-                                    }
-                                    className="flex h-full w-full flex-col items-center justify-center p-0.5 text-center hover:bg-[#D5BD8B]/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
-                                  >
-                                    <ChessPieceGlyph
-                                      pieceType={startingSq.pieceType}
-                                      side={startingSq.side}
-                                      size={24}
-                                    />
-                                    <span className="mt-0.5 w-full truncate font-sans text-[8px] leading-none text-[#E8E1D2]/90">
-                                      {squareMembers.length > 1
-                                        ? `${squareMembers.length} MEMBERS`
-                                        : primaryMember?.fullName ?? sqCode}
-                                    </span>
-                                  </button>
-                                ) : (
-                                  <span className="font-mono text-[8px] text-[#E8E1D2]/22">
-                                    {sqCode}
+                  <div className="min-w-[500px]">
+                    <div className="grid grid-cols-8 gap-1">
+                      {Array.from({ length: BOARD_ROWS }).map((_, r) =>
+                        Array.from({ length: BOARD_COLS }).map((__, c) => {
+                          const m = getMemberBySquare(r, c);
+                          const lightSq = isLightSquare(r, c);
+                          const isSelected = selectedMember?.id === m?.id;
+                          const isDeptMatch =
+                            activeDepartment !== 'ALL' &&
+                            m &&
+                            (m.departments.includes(activeDepartment) ||
+                              m.department === activeDepartment);
+                          return (
+                            <div
+                              key={`${r}-${c}`}
+                              className={`relative flex aspect-square items-center justify-center border ${
+                                isSelected
+                                  ? 'border-[#F0DFB8] bg-[#16345C]'
+                                  : isDeptMatch
+                                    ? 'border-[#83B5ED] bg-[#102949]'
+                                    : lightSq
+                                      ? 'border-[#B89A62]/45 bg-[#B89A62]/24'
+                                      : 'border-[#263D59]/60 bg-[#061122]'
+                              }`}
+                            >
+                              {m ? (
+                                <button
+                                  type="button"
+                                  title={`${m.fullName} — ${m.officialPosition} (${m.department})`}
+                                  onClick={() => setSelectedMember(m)}
+                                  className="flex h-full w-full flex-col items-center justify-center p-0.5 text-center hover:bg-[#D5BD8B]/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
+                                >
+                                  <ChessPieceGlyph
+                                    pieceType={m.pieceType}
+                                    side={m.side}
+                                    size={22}
+                                  />
+                                  <span className="mt-0.5 w-full truncate font-sans text-[8px] leading-none text-[#E8E1D2]/85">
+                                    {m.fullName}
                                   </span>
-                                )}
-                              </div>
-                            );
-                          })
-                        )}
-                      </div>
-                    </div>
-                    <div className="mt-1 grid grid-cols-[20px_1fr] gap-1.5">
-                      <div />
-                      <div className="grid grid-cols-8 gap-1 px-1">
-                        {FILE_LETTERS.map((file) => (
-                          <div
-                            key={`file-${file}`}
-                            className="text-center font-mono text-[10px] text-[#D5BD8B]/70"
-                          >
-                            {file}
-                          </div>
-                        ))}
-                      </div>
+                                </button>
+                              ) : (
+                                <span className="font-mono text-[8px] text-[#E8E1D2]/22">
+                                  {FILE_LETTERS[c]}
+                                  {BOARD_ROWS - r}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
                     </div>
                   </div>
                 </div>
@@ -444,17 +366,16 @@ export const SecretariatSection: React.FC = () => {
                       Initializing Diplomatic Chessboard
                     </p>
                     <p className="mt-1 font-mono text-[11px] tracking-[0.14em] text-[#83B5ED] uppercase">
-                      Preparing 8×8 Court · 32 Starting Pieces · {EXECUTIVE_BOARD_MEMBERS.length} Members
+                      Preparing Single 8×8 Court · {EXECUTIVE_BOARD_MEMBERS.length} Pieces
                     </p>
                   </div>
                 }
               >
                 <LazyChessboardCanvas
                   selectedMemberId={selectedMember?.id ?? null}
-                  selectedSquareNotation={selectedSquareNotation}
                   highlightedPieceType={highlightedRank}
                   activeDepartment={activeDepartment}
-                  onSelectMember={selectBoardTarget}
+                  onSelectMember={setSelectedMember}
                   onFallbackRequested={() => setWebglFallback(true)}
                 />
               </Suspense>
@@ -468,20 +389,20 @@ export const SecretariatSection: React.FC = () => {
           >
             {selectedMember ? (
               <div
-                key={`${selectedSquareNotation ?? selectedMember.squareNotation}-${selectedMember.id}`}
+                key={selectedMember.id}
                 className="atlas-reveal-in flex h-full flex-col justify-between"
               >
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#B89A62]/25 pb-4">
                     <span className="font-mono text-[11px] tracking-[0.14em] text-[#83B5ED] uppercase">
-                      Square {activeSquareInfo?.squareNotation ?? selectedMember.squareNotation} ·{' '}
-                      {(activeSquareInfo?.side ?? selectedMember.side) === 'gold'
-                        ? 'White (Gold)'
-                        : 'Black (Navy)'}
+                      Square {selectedMember.squareNotation} ·{' '}
+                      {selectedMember.side === 'gold'
+                        ? 'Gold Finish'
+                        : 'Navy Lacquer'}
                     </span>
                     <button
                       type="button"
-                      onClick={() => selectBoardTarget(null, null)}
+                      onClick={() => setSelectedMember(null)}
                       className="inline-flex items-center gap-1.5 border border-[#B89A62]/40 bg-[#071426] px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] text-[#D5BD8B] uppercase transition-colors hover:border-[#D5BD8B] hover:text-[#F0DFB8] whitespace-nowrap shrink-0"
                     >
                       <Maximize2 className="h-3 w-3" />
@@ -493,17 +414,14 @@ export const SecretariatSection: React.FC = () => {
                   <div className="mt-6 flex items-center gap-4">
                     <div className="flex h-16 w-16 shrink-0 items-center justify-center border border-[#B89A62]/45 bg-[#0A1931]">
                       <ChessPieceGlyph
-                        pieceType={activeSquareInfo?.pieceType ?? selectedMember.pieceType}
-                        side={activeSquareInfo?.side ?? selectedMember.side}
+                        pieceType={selectedMember.pieceType}
+                        side={selectedMember.side}
                         size={42}
                       />
                     </div>
                     <div className="min-w-0">
                       <p className="font-mono text-[11px] tracking-[0.16em] text-[#D5BD8B] uppercase">
-                        {PIECE_RANK_LABELS[activeSquareInfo?.pieceType ?? selectedMember.pieceType]} Piece
-                        {selectedSquareMembers.length > 1
-                          ? ` · ${selectedSquareMembers.length} Assigned Members`
-                          : ''}
+                        {PIECE_RANK_LABELS[selectedMember.pieceType]} Piece
                       </p>
                       <h3 className="mt-1 break-words font-display text-3xl leading-tight font-semibold text-[#E8E1D2]">
                         {selectedMember.fullName}
@@ -511,57 +429,8 @@ export const SecretariatSection: React.FC = () => {
                     </div>
                   </div>
 
-                  {selectedSquareMembers.length > 1 && (
-                    <div className="mt-5 border border-[#B89A62]/35 bg-[#071426] p-3.5">
-                      <p className="mb-2.5 font-mono text-[10px] tracking-[0.16em] text-[#D5BD8B] uppercase">
-                        All {selectedSquareMembers.length} Members Assigned to{' '}
-                        {activeSquareInfo?.squareNotation ?? selectedMember.squareNotation}
-                      </p>
-                      <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
-                        {selectedSquareMembers.map((person) => {
-                          const isFocused = person.id === selectedMember.id;
-                          return (
-                            <button
-                              key={person.id}
-                              type="button"
-                              onClick={() =>
-                                selectBoardTarget(
-                                  person,
-                                  activeSquareInfo?.squareNotation ?? person.squareNotation
-                                )
-                              }
-                              className={`block w-full border p-2.5 text-left transition-colors ${
-                                isFocused
-                                  ? 'border-[#D5BD8B] bg-[#102644]'
-                                  : 'border-[#263D59]/60 bg-[#050E1E] hover:border-[#83B5ED]/60'
-                              }`}
-                            >
-                              <p className="font-sans text-sm font-medium text-[#E8E1D2]">
-                                {person.fullName}
-                              </p>
-                              <p className="mt-0.5 font-mono text-[10px] text-[#83B5ED]">
-                                {person.officialPosition} · {person.department}
-                              </p>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {isSharedCourtMirror && (
-                    <div className="mt-4 border border-[#83B5ED]/35 bg-[#071528] p-3">
-                      <p className="font-mono text-[10px] tracking-[0.14em] text-[#83B5ED] uppercase">
-                        Secretariat Queen Court (D8 / D1)
-                      </p>
-                      <p className="mt-1 font-sans text-xs leading-relaxed text-[#E8E1D2]/80">
-                        There is one Deputy Secretary-General in the 46-member chart; this Black Queen on D8 pairs with D1 without duplicating the member.
-                      </p>
-                    </div>
-                  )}
-
                   {/* Exact Official Fields Required */}
-                  <dl className="mt-6 divide-y divide-[#263D59]/55 border-y border-[#263D59]/55 text-sm">
+                  <dl className="mt-7 divide-y divide-[#263D59]/55 border-y border-[#263D59]/55 text-sm">
                     <div className="py-3.5">
                       <dt className="font-mono text-[10px] tracking-[0.18em] text-[#83B5ED] uppercase">
                         Official Position
@@ -587,17 +456,6 @@ export const SecretariatSection: React.FC = () => {
                       </dd>
                     </div>
                   </dl>
-
-                  {selectedMember.ambiguityNote && (
-                    <div className="mt-4 border border-[#83B5ED]/35 bg-[#071528] p-3">
-                      <p className="font-mono text-[10px] tracking-[0.14em] text-[#83B5ED] uppercase">
-                        PDF Source Note
-                      </p>
-                      <p className="mt-1 font-sans text-xs leading-relaxed text-[#E8E1D2]/80">
-                        {selectedMember.ambiguityNote}
-                      </p>
-                    </div>
-                  )}
                 </div>
 
                 {/* Navigation Between Board Pieces */}
@@ -631,7 +489,7 @@ export const SecretariatSection: React.FC = () => {
                       Court Overview
                     </span>
                     <span className="font-mono text-[11px] tabular-nums text-[#D5BD8B]">
-                      32 Pieces · {EXECUTIVE_BOARD_MEMBERS.length} Members
+                      1 Board · {EXECUTIVE_BOARD_MEMBERS.length} Pieces
                     </span>
                   </div>
 
@@ -641,9 +499,10 @@ export const SecretariatSection: React.FC = () => {
 
                   <p className="mt-3 font-sans text-sm leading-relaxed text-[#E8E1D2]/75">
                     Every member of the LISMUN organizational chart stands on a
-                    standard 8×8 chessboard (H1 light orientation) with Black
-                    pieces along Ranks 8–7 and White pieces along Ranks 2–1. Both
-                    IT Co-Heads remain Rooks on H8 and H1.
+                    single 8×8 board (H1 light orientation). Top Secretariat
+                    presides along Rank 8 above 12 contiguous department zones,
+                    with IT Co-Heads Ahmed Magdi and Mohammed magdi seated as
+                    Rooks.
                   </p>
 
                   <div className="mt-7 space-y-3 border-y border-[#263D59]/55 py-5">
@@ -654,7 +513,7 @@ export const SecretariatSection: React.FC = () => {
                           aria-hidden="true"
                         />
                         <span className="font-sans text-xs font-medium text-[#E8E1D2]">
-                          White Side (Gold Finish)
+                          Gold Finish Clusters
                         </span>
                       </div>
                       <span className="font-mono text-[11px] text-[#D5BD8B]">
@@ -668,7 +527,7 @@ export const SecretariatSection: React.FC = () => {
                           aria-hidden="true"
                         />
                         <span className="font-sans text-xs font-medium text-[#E8E1D2]">
-                          Black Side (Navy Lacquer)
+                          Navy Lacquer Clusters
                         </span>
                       </div>
                       <span className="font-mono text-[11px] text-[#83B5ED]">
@@ -681,7 +540,7 @@ export const SecretariatSection: React.FC = () => {
                 <div className="mt-6 pt-2">
                   <button
                     type="button"
-                    onClick={() => selectBoardTarget(primarySgMember)}
+                    onClick={() => setSelectedMember(primarySgMember)}
                     className="atlas-btn-gold flex w-full items-center justify-between gap-2 bg-[#0D1E36] px-4 py-3 text-left font-sans text-xs font-semibold tracking-[0.08em] text-[#E8E1D2] uppercase"
                   >
                     <span className="min-w-0 leading-snug">
@@ -792,28 +651,6 @@ export const SecretariatSection: React.FC = () => {
                 </button>
               );
             })}
-          </div>
-
-          {/* Transparent PDF Source Audit & Flagged Ambiguities */}
-          <div className="mt-8 border border-[#B89A62]/25 bg-[#040C1A]/90 p-4 sm:p-5">
-            <p className="font-mono text-[10px] tracking-[0.18em] text-[#83B5ED] uppercase">
-              PDF Source Verification · Flagged Chart Ambiguities
-            </p>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              {PDF_AMBIGUITIES_FOR_REVIEW.map((flag) => (
-                <div
-                  key={flag.id}
-                  className="border-l-2 border-[#B89A62]/55 bg-[#061124] px-3 py-2"
-                >
-                  <p className="font-mono text-[11px] font-medium text-[#D5BD8B]">
-                    {flag.entry}
-                  </p>
-                  <p className="mt-1 font-sans text-xs leading-relaxed text-[#E8E1D2]/75">
-                    {flag.details}
-                  </p>
-                </div>
-              ))}
-            </div>
           </div>
         </div>
       </div>

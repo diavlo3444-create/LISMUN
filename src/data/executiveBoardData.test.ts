@@ -7,7 +7,6 @@ import {
   CHESS_PIECE_LEGEND,
   EXECUTIVE_BOARD_MEMBERS,
   EXECUTIVE_DEPARTMENTS,
-  PDF_AMBIGUITIES_FOR_REVIEW,
   getHierarchyCounts,
   getMembersByDepartment,
   getMembersBySquare,
@@ -182,7 +181,8 @@ test('Exact PDF spellings, flagged ambiguities, and zero sensitive data exposure
   assert.equal(byName('(prob eyad)')?.department, 'PR');
   assert.equal(byName('loor al masri')?.departments.includes('DCC'), true);
   assert.equal(byName('loor al masri')?.departments.includes('PR'), true);
-  assert.ok(PDF_AMBIGUITIES_FOR_REVIEW.length >= 3);
+  assert.equal(byName('ahmed jameil')?.department, 'DESIGN');
+  assert.equal(byName('Ahmed Jamiel')?.department, 'HR');
 
   const serialized = JSON.stringify(EXECUTIVE_BOARD_MEMBERS);
   assert.ok(!serialized.includes('@'), 'Must not contain email addresses');

@@ -29,8 +29,8 @@ export const ApplySection: React.FC = () => {
             </div>
             <p className="max-w-md font-sans text-sm leading-relaxed text-[#E8E1D2]/75">
               Apply below to join the Media, Volunteers, Press, or Security
-              teams for Leadership International School MUN Session I without
-              leaving the conference page.
+              teams for Leadership International School MUN Session I in Riyadh,
+              Saudi Arabia without leaving the conference page.
             </p>
           </div>
         </div>
