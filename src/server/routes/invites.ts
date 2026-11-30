@@ -363,11 +363,17 @@ invitesRouter.post('/hr/claim', requireDbMiddleware, async (req, res, next) => {
             },
           };
         }
+        await client.query(
+          `UPDATE users
+           SET setup_completed_at = COALESCE(setup_completed_at, now()), updated_at = now()
+           WHERE id = $1`,
+          [existingUser.id]
+        );
         userId = existingUser.id;
       } else {
         const uIns = await client.query<{ id: string }>(
-          `INSERT INTO users (email, password_hash, full_name)
-           VALUES ($1, $2, $3)
+          `INSERT INTO users (email, password_hash, full_name, setup_completed_at)
+           VALUES ($1, $2, $3, now())
            RETURNING id`,
           [email, hashPassword(password), appRow.applicant_name]
         );
@@ -599,8 +605,8 @@ invitesRouter.post('/hr/team-signup', requireDbMiddleware, async (req, res, next
           : `${trackDisplay} Team ${targetRole === 'department_head' ? 'Head' : 'Staff'}`;
 
       const uIns = await client.query<{ id: string }>(
-        `INSERT INTO users (email, password_hash, full_name)
-         VALUES ($1, $2, $3)
+        `INSERT INTO users (email, password_hash, full_name, setup_completed_at)
+         VALUES ($1, $2, $3, now())
          RETURNING id`,
         [email, hashPassword(password), appRow.applicant_name]
       );
@@ -829,7 +835,7 @@ invitesRouter.post('/eb/signup', requireDbMiddleware, async (req, res, next) => 
           await client.query<{ id: string }>(`SELECT id FROM departments WHERE slug = $1`, [inv.department])
         ).rows[0];
         const uIns = await client.query<{ id: string }>(
-          `INSERT INTO users (email, password_hash, full_name) VALUES ($1,$2,$3) RETURNING id`,
+          `INSERT INTO users (email, password_hash, full_name, setup_completed_at) VALUES ($1,$2,$3,now()) RETURNING id`,
           [email, hashPassword(password), fullName]
         );
         const userId = uIns.rows[0].id;
@@ -937,7 +943,7 @@ invitesRouter.post('/eb/signup', requireDbMiddleware, async (req, res, next) => 
           await client.query<{ id: string }>(`SELECT id FROM departments WHERE slug = $1`, [deptSlug])
         ).rows[0];
         const uIns = await client.query<{ id: string }>(
-          `INSERT INTO users (email, password_hash, full_name) VALUES ($1,$2,$3) RETURNING id`,
+          `INSERT INTO users (email, password_hash, full_name, setup_completed_at) VALUES ($1,$2,$3,now()) RETURNING id`,
           [email, hashPassword(password), fullName]
         );
         const userId = uIns.rows[0].id;
@@ -1034,7 +1040,7 @@ invitesRouter.post('/eb/signup', requireDbMiddleware, async (req, res, next) => 
         : null;
 
       const uIns = await client.query<{ id: string }>(
-        `INSERT INTO users (email, password_hash, full_name) VALUES ($1,$2,$3) RETURNING id`,
+        `INSERT INTO users (email, password_hash, full_name, setup_completed_at) VALUES ($1,$2,$3,now()) RETURNING id`,
         [email, hashPassword(password), entry.full_name]
       );
       const userId = uIns.rows[0].id;

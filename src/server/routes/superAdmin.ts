@@ -37,7 +37,24 @@ superAdminRouter.get(
       const pool = getPool();
       const [profilesRes, allowlistRes, violationsRes, ebInvitesRes] = await Promise.all([
         pool.query(
-          `SELECT p.*, COALESCE(d.slug, p.department_slug) AS department_slug, d.name AS department_name, u.banned_until, u.setup_completed_at
+          `SELECT p.*,
+                  COALESCE(d.slug, p.department_slug) AS department_slug,
+                  d.name AS department_name,
+                  u.banned_until,
+                  COALESCE(
+                    u.setup_completed_at,
+                    (SELECT MIN(pst.used_at) FROM password_setup_tokens pst WHERE pst.user_id = u.id AND pst.used_at IS NOT NULL),
+                    (SELECT MIN(hsi.claimed_at) FROM hr_signup_invites hsi WHERE hsi.claimed_user_id = u.id AND hsi.claimed_at IS NOT NULL),
+                    (SELECT MIN(eba.claimed_at) FROM eb_signup_allowlist eba WHERE eba.claimed_user_id = u.id AND eba.claimed_at IS NOT NULL),
+                    (SELECT MIN(ei.redeemed_at) FROM eb_invites ei WHERE lower(ei.email) = lower(p.email) AND ei.redeemed_at IS NOT NULL)
+                  ) AS setup_completed_at,
+                  COALESCE(
+                    u.setup_completed_at,
+                    (SELECT MIN(pst.used_at) FROM password_setup_tokens pst WHERE pst.user_id = u.id AND pst.used_at IS NOT NULL),
+                    (SELECT MIN(hsi.claimed_at) FROM hr_signup_invites hsi WHERE hsi.claimed_user_id = u.id AND hsi.claimed_at IS NOT NULL),
+                    (SELECT MIN(eba.claimed_at) FROM eb_signup_allowlist eba WHERE eba.claimed_user_id = u.id AND eba.claimed_at IS NOT NULL),
+                    (SELECT MIN(ei.redeemed_at) FROM eb_invites ei WHERE lower(ei.email) = lower(p.email) AND ei.redeemed_at IS NOT NULL)
+                  ) AS signup_completed_at
            FROM profiles p
            JOIN users u ON u.id = p.user_id
            LEFT JOIN departments d ON d.id = p.department_id

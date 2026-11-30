@@ -126,7 +126,9 @@ export interface UserProfile {
   is_primary_super_admin?: boolean;
   created_at?: string;
   updated_at?: string;
+  banned_until?: string | null;
   setup_completed_at?: string | null;
+  signup_completed_at?: string | null;
 }
 
 export interface TestSessionContext {

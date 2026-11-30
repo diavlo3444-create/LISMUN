@@ -323,7 +323,12 @@ authRouter.post('/head-setup', requireDbMiddleware, async (req, res, next) => {
         return null;
       }
       await client.query(
-        `UPDATE users SET password_hash = $1, banned_until = NULL, updated_at = now() WHERE id = $2`,
+        `UPDATE users
+         SET password_hash = $1,
+             banned_until = NULL,
+             setup_completed_at = COALESCE(setup_completed_at, now()),
+             updated_at = now()
+         WHERE id = $2`,
         [hashPassword(newPassword), tok.user_id]
       );
       await client.query(`UPDATE profiles SET is_active = true, updated_at = now() WHERE user_id = $1`, [

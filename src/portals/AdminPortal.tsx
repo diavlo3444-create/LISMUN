@@ -57,6 +57,11 @@ import {
   hasPermission,
   isSectionedDepartment,
 } from '../shared/permissions';
+import {
+  buildRegisteredMembersCsv,
+  getConfirmedSignupTimestamp,
+  REGISTERED_MEMBERS_CSV_FILENAME,
+} from '../shared/registeredMembersExport';
 import type {
   ApplicationStatus,
   ConferenceApplication,
@@ -135,6 +140,7 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
   const [activeTab, setActiveTab] = useState('overview');
   const [ebSignupSearch, setEbSignupSearch] = useState('');
   const [ebSignupLoadError, setEbSignupLoadError] = useState<string | null>(null);
+  const [exportingRegistered, setExportingRegistered] = useState(false);
 
   // Core hydrated state
   const [apps, setApps] = useState<ConferenceApplication[]>([]);
@@ -467,6 +473,51 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
     a.download = `lismun-applications-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadRegisteredMembers = async () => {
+    setExportingRegistered(true);
+    try {
+      const fresh = await apiRequest<{
+        accounts: UserProfile[];
+        ebAllowlist: typeof ebAllowlist;
+        securityViolations: typeof violations;
+      }>('/api/super-admin/accounts');
+
+      const latestAccounts = fresh.accounts || [];
+      setEbSignupLoadError(null);
+      setAccounts(latestAccounts);
+      setEbAllowlist(fresh.ebAllowlist || []);
+      setViolations(fresh.securityViolations || []);
+
+      const { csv, count } = buildRegisteredMembersCsv(latestAccounts);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = REGISTERED_MEMBERS_CSV_FILENAME;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      addToast(
+        count > 0
+          ? `Downloaded ${count} registered team member${count === 1 ? '' : 's'}.`
+          : 'Downloaded empty spreadsheet header (no completed team signups yet).',
+        count > 0 ? 'success' : 'info'
+      );
+    } catch (err) {
+      addToast(
+        err instanceof Error
+          ? err.message
+          : 'Unable to retrieve registered team members for export.',
+        'error'
+      );
+    } finally {
+      setExportingRegistered(false);
+    }
   };
 
   const filteredApps = apps.filter((a) => {
@@ -1014,11 +1065,32 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                   </button>
                 }
               />
+              <div className="flex flex-col gap-3 border border-[#B89A62]/45 bg-[#071426]/90 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase">
+                    Registered Team Roster Export
+                  </p>
+                  <p className="mt-1 text-xs text-[#E8E1D2]/70">
+                    Export every Executive Board member, Department Head, Co-Head, Admin, and Staff account with a confirmed completed signup.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadRegisteredMembers()}
+                  disabled={exportingRegistered}
+                  className="inline-flex w-full shrink-0 items-center justify-center gap-2 border border-[#D5BD8B]/75 bg-gradient-to-r from-[#0F2442] via-[#132C50] to-[#1B3A66] px-4 py-2.5 font-mono text-[11px] font-semibold tracking-[0.14em] text-[#F3EDE0] uppercase shadow-md shadow-black/30 transition-all hover:border-[#F3EDE0] hover:bg-[#193760] hover:text-[#D5BD8B] disabled:cursor-wait disabled:opacity-60 sm:w-auto whitespace-nowrap"
+                >
+                  <Download className="h-4 w-4 text-[#D5BD8B]" />
+                  <span>
+                    {exportingRegistered ? 'Preparing Export...' : 'Download All Registered Members'}
+                  </span>
+                </button>
+              </div>
               <MetricLedger
                 items={[
                   { label: 'Team Accounts', value: accounts.filter((account) => account.role !== 'super_admin').length, detail: 'All non-Super-Admin accounts' },
-                  { label: 'Setup Completed', value: accounts.filter((account) => account.role !== 'super_admin' && Boolean(account.setup_completed_at)).length, detail: 'Completed through shared setup link', accent: 'green' },
-                  { label: 'Not Yet Recorded', value: accounts.filter((account) => account.role !== 'super_admin' && !account.setup_completed_at).length, detail: 'No completion record yet', accent: 'amber' },
+                  { label: 'Setup Completed', value: accounts.filter((account) => account.role !== 'super_admin' && Boolean(getConfirmedSignupTimestamp(account))).length, detail: 'Confirmed signup or setup completion', accent: 'green' },
+                  { label: 'Not Yet Recorded', value: accounts.filter((account) => account.role !== 'super_admin' && !getConfirmedSignupTimestamp(account)).length, detail: 'No completion record yet', accent: 'amber' },
                 ]}
               />
               {ebSignupLoadError && (
@@ -1051,23 +1123,8 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="font-display text-2xl font-medium text-[#D5BD8B]">All Team Accounts</h3>
-                    <p className="text-sm text-[#b8c8dc]/70">Includes Executive Board, Department Heads, Admins, and Staff. Completion is recorded from now on when a member finishes the shared setup flow. Accounts completed before tracking was added cannot be identified retroactively and will show Not recorded.</p>
+                    <p className="text-sm text-[#b8c8dc]/70">Includes Executive Board, Department Heads, Admins, and Staff. Displays accounts with confirmed signup or shared-setup completion.</p>
                   </div>
-                  <button type="button" className="portal-btn-secondary whitespace-nowrap" onClick={() => {
-                    const registered = accounts.filter((account) => account.role === 'executive_board' && Boolean(account.setup_completed_at));
-                    const escapeCsv = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
-                    const rows = [
-                      ['Full Name', 'Email', 'Department', 'EB Rank', 'Signup Date'],
-                      ...registered.map((account) => [account.full_name || '', account.email || '', account.department_slug || '', account.eb_rank || account.title || '', account.setup_completed_at ? new Date(account.setup_completed_at).toLocaleString() : ''])
-                    ];
-                    const csv = '\\uFEFF' + rows.map((row) => row.map(escapeCsv).join(',')).join('\\r\\n');
-                    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-                    const url = URL.createObjectURL(blob);
-                    const link = document.createElement('a');
-                    link.href = url; link.download = 'lismun-registered-eb-members.csv';
-                    document.body.appendChild(link); link.click(); link.remove();
-                    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-                  }}><Download className="h-3.5 w-3.5" /> Download Registered EB Members</button>
                   <input
                     value={ebSignupSearch}
                     onChange={(e) => setEbSignupSearch(e.target.value)}
@@ -1086,17 +1143,20 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                       {accounts.filter((account) => account.role !== 'super_admin').filter((account) => {
                         const q = ebSignupSearch.trim().toLowerCase();
                         return !q || [account.full_name, account.email, account.role, account.department_slug, account.title].some((value) => String(value || '').toLowerCase().includes(q));
-                      }).map((account) => (
+                      }).map((account) => {
+                        const completedAt = getConfirmedSignupTimestamp(account);
+                        return (
                         <tr key={account.user_id} className="border-t border-[#263D59]/70 text-[#dce7f5]">
                           <td className="p-3">{account.full_name || '—'}</td>
                           <td className="p-3">{account.email || '—'}</td>
                           <td className="p-3 capitalize">{String(account.role || '—').replace(/_/g, ' ')}</td>
                           <td className="p-3 capitalize">{String(account.department_slug || '—').replace(/_/g, ' ')}</td>
                           <td className="p-3 capitalize">{account.title || '—'}</td>
-                          <td className="p-3"><span className={account.setup_completed_at ? 'text-emerald-300' : 'text-amber-200'}>{account.setup_completed_at ? `Completed · ${new Date(account.setup_completed_at).toLocaleDateString()}` : 'Not recorded'}</span></td>
+                          <td className="p-3"><span className={completedAt ? 'text-emerald-300' : 'text-amber-200'}>{completedAt ? `Completed · ${new Date(completedAt).toLocaleDateString()}` : 'Not recorded'}</span></td>
                           <td className="p-3"><span className={account.is_active ? 'text-emerald-300' : 'text-amber-200'}>{account.is_active ? 'Active' : 'Inactive'}</span></td>
                         </tr>
-                      ))}
+                        );
+                      })}
                       {accounts.filter((account) => account.role !== 'super_admin').length === 0 && (
                         <tr><td colSpan={7} className="p-8 text-center text-[#b8c8dc]/65">No team accounts found. Refresh the account list or check account permissions.</td></tr>
                       )}
@@ -1213,3 +1273,836 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
 
                     <input
                       type="password"
+                      minLength={10}
+                      placeholder="Optional initial password (leave blank to generate 7-day setup link)"
+                      value={newAccPassword}
+                      onChange={(e) => setNewAccPassword(e.target.value)}
+                      className="portal-input"
+                    />
+                    <details className="border border-[#263D59]/55 bg-[#030914]/65 p-3">
+                      <summary className="cursor-pointer font-mono text-[11px] tracking-[0.14em] text-[#83B5ED] uppercase">
+                        Customize {ALL_PERMISSION_KEYS.length} Granular Permissions (Optional)
+                      </summary>
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                        {ALL_PERMISSION_KEYS.map((key) => (
+                          <label
+                            key={key}
+                            className="flex items-center gap-2 font-mono text-[11px] text-[#E8E1D2]/80"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={Boolean(newAccPerms[key])}
+                              onChange={(e) =>
+                                setNewAccPerms((p) => ({ ...p, [key]: e.target.checked }))
+                              }
+                            />
+                            <span>{key}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </details>
+                    <button type="submit" className="portal-btn-primary">
+                      Create Account &amp; Issue Setup Link
+                    </button>
+                  </form>
+
+                  {lastSetupLink && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 border border-[#16A34A]/50 bg-[#05140E] p-4 text-xs">
+                      <div>
+                        <p className="font-mono text-[10px] tracking-[0.16em] text-[#86EFAC] uppercase">
+                          7-Day Setup Link Generated
+                        </p>
+                        <p className="mt-1 font-mono text-[#E8E1D2] break-all">{lastSetupLink}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(lastSetupLink);
+                          addToast('Setup link copied.', 'success');
+                        }}
+                        className="portal-btn-secondary"
+                      >
+                        <Copy className="h-3.5 w-3.5" /> Copy
+                      </button>
+                    </div>
+                  )}
+
+                  <section className="portal-surface space-y-4 p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="font-mono text-[11px] tracking-[0.16em] text-[#B89A62] uppercase">
+                          Bulk Account Import (Up to 100 Rows)
+                        </p>
+                        <p className="mt-1 text-xs text-[#E8E1D2]/65">
+                          Upload CSV or paste spreadsheet rows with columns: <span className="font-mono text-[#9FC5EE]">email, full_name, role, department_slug, gender, title, eb_rank</span>.
+                        </p>
+                      </div>
+                      <label className="portal-btn-secondary cursor-pointer">
+                        <span>Upload CSV File</span>
+                        <input
+                          type="file"
+                          accept=".csv,text/csv"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const text = await file.text();
+                            setBulkRosterText(text);
+                            setBulkRosterRows(parseBulkRosterCsv(text));
+                            setBulkImportResults([]);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+
+                    <textarea
+                      rows={4}
+                      placeholder={'email,full_name,role,department_slug,gender,title,eb_rank\nalice@lismun.org,Alice Hassan,executive_board,pr,,PR Member,member'}
+                      value={bulkRosterText}
+                      onChange={(e) => {
+                        const text = e.target.value;
+                        setBulkRosterText(text);
+                        setBulkRosterRows(parseBulkRosterCsv(text));
+                      }}
+                      className="portal-input font-mono text-xs"
+                    />
+
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="font-mono text-[11px] text-[#E8E1D2]/65">
+                        Parsed rows ready: <strong className="text-[#D5BD8B]">{bulkRosterRows.length}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={bulkImporting || bulkRosterRows.length === 0}
+                        onClick={async () => {
+                          setBulkImporting(true);
+                          try {
+                            const res = await apiRequest<{
+                              summary: { created: number; skipped: number; failed: number };
+                              results: typeof bulkImportResults;
+                            }>('/api/super-admin/bulk', {
+                              method: 'POST',
+                              body: { rows: bulkRosterRows.slice(0, 100) },
+                            });
+                            setBulkImportResults(res.results || []);
+                            addToast(
+                              `Bulk import finished: ${res.summary.created} created, ${res.summary.skipped} skipped, ${res.summary.failed} failed.`,
+                              res.summary.failed > 0 ? 'warning' : 'success'
+                            );
+                            await loadAll();
+                          } catch (err) {
+                            addToast(err instanceof Error ? err.message : 'Bulk import failed.', 'error');
+                          } finally {
+                            setBulkImporting(false);
+                          }
+                        }}
+                        className="portal-btn-primary disabled:opacity-50"
+                      >
+                        {bulkImporting ? 'Importing Roster...' : 'Run Bulk Import'}
+                      </button>
+                    </div>
+
+                    {bulkImportResults.length > 0 && (
+                      <div className="max-h-60 overflow-auto border border-[#263D59]/65 bg-[#030914]/70">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-[#0B1B30] font-mono text-[10px] tracking-[0.14em] text-[#B89A62] uppercase">
+                            <tr>
+                              <th className="px-3 py-2">#</th>
+                              <th className="px-3 py-2">Email</th>
+                              <th className="px-3 py-2">Status</th>
+                              <th className="px-3 py-2">Result / Setup Link</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#263D59]/45">
+                            {bulkImportResults.map((r) => (
+                              <tr key={`${r.row}-${r.email}`}>
+                                <td className="px-3 py-2 font-mono text-[#E8E1D2]/55">{r.row}</td>
+                                <td className="px-3 py-2 text-[#F3EDE0]">{r.email || '—'}</td>
+                                <td className="px-3 py-2">
+                                  <StatusLabel status={r.status} />
+                                </td>
+                                <td className="px-3 py-2 font-mono text-[11px] text-[#9FC5EE] break-all">
+                                  {r.setupLink ? `${window.location.origin}${r.setupLink}` : r.reason || '—'}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </section>
+
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        try {
+                          await apiRequest('/api/super-admin/eb-allowlist', {
+                            method: 'POST',
+                            body: {
+                              email: allowEmail,
+                              full_name: allowName,
+                              department_slug: allowDept,
+                              eb_rank: allowRank,
+                            },
+                          });
+                          setAllowEmail('');
+                          setAllowName('');
+                          addToast('EB allowlist member added.', 'success');
+                          await loadAll();
+                        } catch (err) {
+                          addToast(err instanceof Error ? err.message : 'Failed.', 'error');
+                        }
+                      }}
+                      className="portal-surface space-y-3 p-5"
+                    >
+                      <p className="font-mono text-[11px] tracking-[0.16em] text-[#B89A62] uppercase">
+                        EB Pre-Approved Allowlist ({ebAllowlist.length})
+                      </p>
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        <input
+                          required
+                          type="email"
+                          placeholder="EB Email *"
+                          value={allowEmail}
+                          onChange={(e) => setAllowEmail(e.target.value)}
+                          className="portal-input"
+                        />
+                        <input
+                          required
+                          placeholder="Full Name *"
+                          value={allowName}
+                          onChange={(e) => setAllowName(e.target.value)}
+                          className="portal-input"
+                        />
+                        <select
+                          value={allowDept}
+                          onChange={(e) => setAllowDept(e.target.value)}
+                          className="portal-select"
+                        >
+                          {CORE_DEPARTMENTS.map((d) => (
+                            <option key={d.slug} value={d.slug}>
+                              {d.name}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={allowRank}
+                          onChange={(e) => setAllowRank(e.target.value)}
+                          className="portal-select"
+                        >
+                          <option value="co_head">Co-Head</option>
+                          <option value="head">Department Head</option>
+                          <option value="designer">Designer</option>
+                          <option value="marketing">Marketing</option>
+                          <option value="member">Member</option>
+                        </select>
+                      </div>
+                      <button type="submit" className="portal-btn-primary">
+                        Add to EB Allowlist
+                      </button>
+                    </form>
+
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        try {
+                          const res = await apiRequest<{ inviteUrl?: string; signupUrl?: string }>(
+                            '/api/invites/eb/admin-create',
+                            {
+                              method: 'POST',
+                              body: {
+                                mode: 'personal',
+                                email: ebInvEmail,
+                                department_slug: ebInvDept,
+                                eb_role: ebInvRole,
+                              },
+                            }
+                          );
+                          setEbGeneratedUrl(`${window.location.origin}${res.inviteUrl || res.signupUrl}`);
+                          setEbInvEmail('');
+                          addToast('EB invite generated.', 'success');
+                          await loadAll();
+                        } catch (err) {
+                          addToast(err instanceof Error ? err.message : 'Failed.', 'error');
+                        }
+                      }}
+                      className="portal-surface space-y-3 p-5"
+                    >
+                      <p className="font-mono text-[11px] tracking-[0.16em] text-[#B89A62] uppercase">
+                        EB Personal Invite &amp; Reusable Link
+                      </p>
+                      <div className="grid gap-2.5 sm:grid-cols-3">
+                        <input
+                          required
+                          type="email"
+                          placeholder="EB Email *"
+                          value={ebInvEmail}
+                          onChange={(e) => setEbInvEmail(e.target.value)}
+                          className="portal-input"
+                        />
+                        <select
+                          value={ebInvDept}
+                          onChange={(e) => setEbInvDept(e.target.value)}
+                          className="portal-select"
+                        >
+                          {CORE_DEPARTMENTS.map((d) => (
+                            <option key={d.slug} value={d.slug}>
+                              {d.name}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={ebInvRole}
+                          onChange={(e) => setEbInvRole(e.target.value)}
+                          className="portal-select"
+                        >
+                          <option value="co_head">Co-Head</option>
+                          <option value="designer">Designer</option>
+                          <option value="marketing">Marketing</option>
+                        </select>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button type="submit" className="portal-btn-primary">
+                          Issue 7-Day Email Invite
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const r = await apiRequest<{ signupUrl: string }>('/api/invites/eb/admin-create', {
+                              method: 'POST',
+                              body: { mode: 'reusable_link' },
+                            });
+                            setEbGeneratedUrl(`${window.location.origin}${r.signupUrl}`);
+                            addToast('Reusable EB signup link rotated & active.', 'success');
+                          }}
+                          className="portal-btn-secondary"
+                        >
+                          Rotate Reusable Link
+                        </button>
+                      </div>
+                      {ebGeneratedUrl && (
+                        <p className="font-mono text-[11px] text-[#86EFAC] break-all">
+                          {ebGeneratedUrl}
+                        </p>
+                      )}
+                    </form>
+                  </div>
+                </>
+              )}
+
+              <AccountManagementPanel
+                accounts={accounts}
+                departments={departments}
+                isSuperAdmin={isSuper}
+                onReload={loadAll}
+                onSetupLink={(url) => {
+                  setLastSetupLink(url);
+                }}
+              />
+
+              {isSuper && violations.length > 0 && (
+                <div className="portal-surface">
+                  <div className="border-b border-[#263D59]/55 px-5 py-3">
+                    <p className="font-mono text-[10px] tracking-[0.18em] text-[#FCA5A5] uppercase">
+                      Security Violation &amp; Wrong-Portal Logs ({violations.length})
+                    </p>
+                  </div>
+                  <div className="divide-y divide-[#263D59]/45">
+                    {violations.slice(0, 10).map((v) => (
+                      <div
+                        key={v.id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <StatusLabel status={v.portal_attempted} tone="red" />
+                          <span className="text-[#F3EDE0]">{v.attempted_email}</span>
+                          <span className="text-[#E8E1D2]/60">{v.reason}</span>
+                        </div>
+                        <span className="font-mono text-[10px] tabular-nums text-[#E8E1D2]/50">
+                          {new Date(v.created_at).toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'test_mode' && isSuper && (
+            <div className="space-y-6">
+              <PortalPageHeader
+                kicker="Privilege Scoped Preview"
+                title="Super IT Test Mode"
+                subtitle="Launch an audited, sandboxed Department Head view in a separate session. No emails fire and all entries log to the audit trail."
+              />
+
+              <div className="portal-surface grid gap-4 p-6 sm:grid-cols-3">
+                <select
+                  value={testDept}
+                  onChange={(e) => setTestDept(e.target.value)}
+                  className="portal-select"
+                >
+                  {CORE_DEPARTMENTS.map((d) => (
+                    <option key={d.slug} value={d.slug}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+                {isSectionedDepartment(testDept) && (
+                  <select
+                    value={testSection}
+                    onChange={(e) => setTestSection(e.target.value as GenderSection)}
+                    className="portal-select"
+                  >
+                    <option value="male">Male Division</option>
+                    <option value="female">Female Division</option>
+                  </select>
+                )}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await launchAndEnterTestMode(
+                        testDept,
+                        isSectionedDepartment(testDept) ? testSection : null
+                      );
+                    } catch (err) {
+                      addToast(err instanceof Error ? err.message : 'Test mode failed.', 'error');
+                    }
+                  }}
+                  className="portal-btn-primary"
+                >
+                  <FlaskConical className="h-3.5 w-3.5" />
+                  <span>Launch Test Mode</span>
+                </button>
+              </div>
+
+              <div className="portal-surface overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[#263D59]/60 bg-[#050E1C]/80 font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
+                    <tr>
+                      <th className="px-4 py-3">Action</th>
+                      <th className="px-4 py-3">Actor</th>
+                      <th className="px-4 py-3">Scope</th>
+                      <th className="px-4 py-3">Timestamp</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#263D59]/45">
+                    {testLogs.map((l) => (
+                      <tr key={l.id}>
+                        <td className="px-4 py-3">
+                          <StatusLabel status={l.action} tone="amber" />
+                        </td>
+                        <td className="px-4 py-3 text-[#F3EDE0]">{l.actor_email}</td>
+                        <td className="px-4 py-3 font-mono text-[#E8E1D2]/75">
+                          {l.department_slug} {l.section ? `· ${l.section}` : ''}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-[11px] tabular-nums text-[#E8E1D2]/55">
+                          {new Date(l.created_at).toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'spoof_audit' && isSuper && (
+            <div className="space-y-6">
+              <PortalPageHeader
+                kicker="Supreme Governance Ledger"
+                title="Override & Attribution Audit"
+                subtitle="Immutable history of administrative overrides and stealth decision attributions recorded by Super Admin authority."
+              />
+
+              <div className="portal-surface overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[#263D59]/60 bg-[#050E1C]/80 font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
+                    <tr>
+                      <th className="px-4 py-3">Code &amp; Applicant</th>
+                      <th className="px-4 py-3">Transition</th>
+                      <th className="px-4 py-3">Type &amp; Reason</th>
+                      <th className="px-4 py-3">Actor &amp; Timestamp</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#263D59]/45">
+                    {spoofLogs.map((l) => (
+                      <tr key={l.id}>
+                        <td className="px-4 py-3">
+                          <span className="font-mono text-[#D5BD8B]">{l.application_code}</span> ·{' '}
+                          <span className="text-[#F3EDE0]">{l.applicant_name}</span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="font-mono text-[#E8E1D2]/75">
+                            {l.previous_status} → {l.new_status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <StatusLabel status={l.is_spoof ? 'Spoofed' : 'Override'} />
+                          <p className="mt-1 text-[#E8E1D2]/70">{l.reason}</p>
+                        </td>
+                        <td className="px-4 py-3 text-[#E8E1D2]/75">
+                          {l.actor_name} ·{' '}
+                          <span className="font-mono text-[11px] text-[#E8E1D2]/50">
+                            {new Date(l.created_at).toLocaleString()}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Inspect & Review Modal */}
+      {selectedApp &&
+        createPortal(
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+            <div className="portal-modal-enter max-h-[90vh] w-full max-w-2xl overflow-y-auto border border-[#B89A62]/45 bg-[#050E1C] p-6 text-[#E8E1D2] shadow-2xl">
+              <div className="flex items-start justify-between gap-4 border-b border-[#263D59]/55 pb-4">
+                <div>
+                  <p className="font-mono text-[10px] tracking-[0.2em] text-[#B89A62] uppercase">
+                    {selectedApp.application_code} · {formatDepartmentDisplayName(selectedApp.application_type, selectedApp.position)}
+                    {selectedApp.gender ? ` (${selectedApp.gender})` : ''}
+                  </p>
+                  <h3 className="mt-1 font-display text-3xl text-[#F3EDE0]">
+                    {selectedApp.applicant_name}
+                  </h3>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <StatusLabel status={selectedApp.status} />
+                    {selectedApp.status === 'accepted' && !['delegate', 'chair'].includes(selectedApp.application_type) && (
+                      <StatusLabel
+                        status={selectedApp.has_registered_account ? 'Registered' : 'Not Registered'}
+                        tone={selectedApp.has_registered_account ? 'green' : 'amber'}
+                      />
+                    )}
+                    {selectedApp.decision_by_name && (
+                      <span className="font-mono text-[10px] text-[#E8E1D2]/60">
+                        {formatDecisionByLabel(selectedApp.status, selectedApp.decision_by_name)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedApp(null)}
+                  className="text-[#E8E1D2]/60 hover:text-[#F3EDE0]"
+                  aria-label="Close application dossier"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="mt-5 grid gap-3 font-sans text-xs sm:grid-cols-2">
+                <div>
+                  <span className="text-[#E8E1D2]/50">Email:</span>{' '}
+                  <span className="text-[#F3EDE0]">{selectedApp.email}</span>
+                </div>
+                <div>
+                  <span className="text-[#E8E1D2]/50">Phone:</span>{' '}
+                  <span className="font-mono text-[#F3EDE0]">{selectedApp.phone || '—'}</span>
+                </div>
+                <div>
+                  <span className="text-[#E8E1D2]/50">Emergency Phone:</span>{' '}
+                  <span className="font-mono text-[#F3EDE0]">{selectedApp.emergency_phone || '—'}</span>
+                </div>
+                <div>
+                  <span className="text-[#E8E1D2]/50">Emergency Relationship:</span>{' '}
+                  <span className="text-[#F3EDE0]">{selectedApp.emergency_contact_relationship || '—'}</span>
+                </div>
+                <div>
+                  <span className="text-[#E8E1D2]/50">Institution:</span>{' '}
+                  <span className="text-[#F3EDE0]">{selectedApp.institution || '—'}</span>
+                </div>
+                <div>
+                  <span className="text-[#E8E1D2]/50">Grade / Age:</span>{' '}
+                  <span className="text-[#F3EDE0]">
+                    {selectedApp.grade_or_year || '—'}
+                    {selectedApp.age ? ` (Age ${selectedApp.age})` : ''}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[#E8E1D2]/50">Position:</span>{' '}
+                  <span className="text-[#F3EDE0]">{selectedApp.position || '—'}</span>
+                </div>
+                {selectedApp.delegation_type && (
+                  <div>
+                    <span className="text-[#E8E1D2]/50">Delegation:</span>{' '}
+                    <span className="text-[#F3EDE0]">
+                      {selectedApp.delegation_type.replace(/_/g, ' ')}
+                      {selectedApp.delegation_size ? ` (${selectedApp.delegation_size})` : ''}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {(selectedApp.medical_has_conditions !== undefined || selectedApp.medical_details) && (
+                <div className="mt-4 border border-[#DC2626]/45 bg-[#16080D]/80 p-3.5 text-xs">
+                  <p className="font-mono text-[10px] tracking-[0.16em] text-[#FCA5A5] uppercase">
+                    Isolated Confidential Medical Partition (Admin Only)
+                  </p>
+                  <p className="mt-1.5 text-[#E8E1D2]/85">
+                    Conditions reported: {selectedApp.medical_has_conditions ? 'Yes' : 'No'}
+                    {selectedApp.medical_details ? ` — ${selectedApp.medical_details}` : ''}
+                  </p>
+                </div>
+              )}
+
+              {(() => {
+                const formatted = formatApplicationAnswersForReview(selectedApp, { includeMedical: true });
+                return (
+                  <div className="mt-4 space-y-3 border-t border-[#263D59]/55 pt-4 text-xs">
+                    {selectedApp.experience && (
+                      <div>
+                        <p className="font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
+                          Experience
+                        </p>
+                        <p className="mt-1 whitespace-pre-wrap text-[#E8E1D2]/85">
+                          {selectedApp.experience}
+                        </p>
+                      </div>
+                    )}
+                    {selectedApp.statement && (
+                      <div>
+                        <p className="font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
+                          Personal Statement
+                        </p>
+                        <p className="mt-1 whitespace-pre-wrap text-[#E8E1D2]/85">
+                          {selectedApp.statement}
+                        </p>
+                      </div>
+                    )}
+                    {formatted.length > 0 && (
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        {formatted.map((item) => (
+                          <div key={item.id} className="border border-[#263D59]/45 bg-[#030914]/65 p-2.5">
+                            <p className="font-mono text-[10px] tracking-[0.14em] text-[#B89A62] uppercase">
+                              {item.numberLabel ? `${item.numberLabel} · ` : ''}
+                              {item.questionLabel}
+                            </p>
+                            <p className="mt-1 whitespace-pre-wrap text-[#E8E1D2]/85">{item.answerText}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {selectedApp.attachments && selectedApp.attachments.length > 0 && (
+                <div className="mt-4 border-t border-[#263D59]/55 pt-4">
+                  <p className="mb-2.5 font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
+                    Uploaded Attachments ({selectedApp.attachments.length})
+                  </p>
+                  <SecureAttachmentGallery
+                    applicationId={selectedApp.id}
+                    attachments={selectedApp.attachments}
+                  />
+                </div>
+              )}
+
+              <div className="mt-5 space-y-3 border-t border-[#263D59]/55 pt-4">
+                <textarea
+                  rows={2}
+                  placeholder="Optional admin decision notes..."
+                  value={reviewNotes}
+                  onChange={(e) => setReviewNotes(e.target.value)}
+                  className="portal-input text-xs"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleDecision(selectedApp, 'accepted')}
+                      className="portal-btn-primary"
+                    >
+                      Accept Applicant
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDecision(selectedApp, 'waitlisted')}
+                      className="portal-btn-secondary"
+                    >
+                      Waitlist
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDecision(selectedApp, 'rejected')}
+                      className="portal-btn-danger"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                  {isSuper && (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteAppTarget(selectedApp)}
+                      className="portal-btn-danger"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Super Admin Override Modal */}
+      {overrideTarget &&
+        createPortal(
+          <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+            <form
+              onSubmit={handleOverride}
+              className="portal-modal-enter w-full max-w-md space-y-4 border border-[#D97706]/55 bg-[#050E1C] p-6 text-[#E8E1D2] shadow-2xl"
+            >
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="font-mono text-[10px] tracking-[0.2em] text-[#FCD34D] uppercase">
+                    Super Admin Override
+                  </p>
+                  <h4 className="mt-1 font-display text-2xl text-[#F3EDE0]">
+                    {overrideTarget.applicant_name}
+                  </h4>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOverrideTarget(null)}
+                  className="text-[#E8E1D2]/60 hover:text-[#F3EDE0]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <select
+                value={overrideStatus}
+                onChange={(e) => setOverrideStatus(e.target.value as ApplicationStatus)}
+                className="portal-select"
+              >
+                <option value="accepted">accepted</option>
+                <option value="waitlisted">waitlisted</option>
+                <option value="rejected">rejected</option>
+                <option value="pending">pending</option>
+              </select>
+              <textarea
+                required
+                rows={3}
+                placeholder="Override reason (logged to immutable audit ledger) *"
+                value={overrideReason}
+                onChange={(e) => setOverrideReason(e.target.value)}
+                className="portal-input"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOverrideTarget(null)}
+                  className="portal-btn-secondary"
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="portal-btn-primary">
+                  Confirm Override
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
+
+      {/* Super Admin Stealth Attribution (Spoof) Modal */}
+      {spoofTarget &&
+        createPortal(
+          <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+            <form
+              onSubmit={handleSpoof}
+              className="portal-modal-enter w-full max-w-md space-y-4 border border-[#B89A62]/55 bg-[#050E1C] p-6 text-[#E8E1D2] shadow-2xl"
+            >
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="font-mono text-[10px] tracking-[0.2em] text-[#B89A62] uppercase">
+                    Stealth Decision Attribution
+                  </p>
+                  <h4 className="mt-1 font-display text-2xl text-[#F3EDE0]">
+                    {spoofTarget.applicant_name}
+                  </h4>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSpoofTarget(null)}
+                  className="text-[#E8E1D2]/60 hover:text-[#F3EDE0]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <select
+                value={spoofStatus}
+                onChange={(e) => setSpoofStatus(e.target.value as ApplicationStatus)}
+                className="portal-select"
+              >
+                <option value="accepted">accepted</option>
+                <option value="waitlisted">waitlisted</option>
+                <option value="rejected">rejected</option>
+                <option value="pending">pending</option>
+              </select>
+              {spoofStatus !== 'pending' && (
+                <select
+                  required
+                  value={spoofAdminId}
+                  onChange={(e) => setSpoofAdminId(e.target.value)}
+                  className="portal-select"
+                >
+                  <option value="">Select Attributed Admin *</option>
+                  {spoofAdmins.map((adm) => (
+                    <option key={adm.user_id} value={adm.user_id}>
+                      {adm.full_name} ({adm.email})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <textarea
+                rows={2}
+                placeholder="Optional audit note..."
+                value={spoofNotes}
+                onChange={(e) => setSpoofNotes(e.target.value)}
+                className="portal-input"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSpoofTarget(null)}
+                  className="portal-btn-secondary"
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="portal-btn-primary">
+                  Save Attribution
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
+
+      <ConfirmDialog
+        open={Boolean(deleteAppTarget)}
+        title="Delete Application Permanently"
+        message={
+          deleteAppTarget
+            ? `Permanently delete ${deleteAppTarget.applicant_name} (${deleteAppTarget.application_code}) and all attached files? This action cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete Permanently"
+        destructive
+        onConfirm={() => void handleDeleteApp()}
+        onCancel={() => setDeleteAppTarget(null)}
+      />
+    </DashboardShell>
+  );
+};

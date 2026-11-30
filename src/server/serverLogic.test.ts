@@ -1577,3 +1577,190 @@ test('Streamlined Staff Signup (/api/invites/hr/team-signup): verifies accepted 
   }
 });
 
+test('Registered team members CSV export includes all completed roles, excludes super_admin/unclaimed/inactive, deduplicates, and formats RFC4180 CSV', async () => {
+  const {
+    buildRegisteredMembersCsv,
+    REGISTERED_MEMBERS_CSV_FILENAME,
+    REGISTERED_MEMBERS_CSV_HEADERS,
+  } = await import('../shared/registeredMembersExport.ts');
+
+  assert.equal(REGISTERED_MEMBERS_CSV_FILENAME, 'lismun-all-registered-members.csv');
+  assert.deepEqual(REGISTERED_MEMBERS_CSV_HEADERS, [
+    'Full Name',
+    'Email',
+    'Department',
+    'Role',
+    'Position / Rank',
+    'Signup Date',
+  ]);
+
+  const nowMs = Date.parse('2026-11-30T12:00:00Z');
+  const baseProfile = {
+    department_id: null,
+    division: null,
+    gender: null,
+    phone: null,
+    is_active: true,
+    eb_rank: null,
+    eb_permissions: {},
+    permissions: {},
+    reporting_head_id: null,
+  } as const;
+
+  const sampleAccounts = [
+    // Excluded: super_admin even with setup_completed_at
+    {
+      ...baseProfile,
+      user_id: 'u-sa',
+      email: 'root@lismun.org',
+      full_name: 'Root Super Admin',
+      role: 'super_admin' as const,
+      department_slug: null,
+      title: 'Super Admin',
+      setup_completed_at: '2026-11-25T10:00:00Z',
+    },
+    // Excluded: pre-created account with created_at ONLY (no confirmed signup)
+    {
+      ...baseProfile,
+      user_id: 'u-pending',
+      email: 'pending@lismun.org',
+      full_name: 'Pending Invite',
+      role: 'staff' as const,
+      department_slug: 'security',
+      title: 'Security Team Staff',
+      created_at: '2026-11-20T09:00:00Z',
+      setup_completed_at: null,
+      signup_completed_at: null,
+    },
+    // Excluded: inactive / deleted
+    {
+      ...baseProfile,
+      user_id: 'u-inactive',
+      email: 'inactive@lismun.org',
+      full_name: 'Inactive Member',
+      role: 'executive_board' as const,
+      department_slug: 'pr',
+      title: 'Member',
+      is_active: false,
+      setup_completed_at: '2026-11-22T09:00:00Z',
+    },
+    // Excluded: banned
+    {
+      ...baseProfile,
+      user_id: 'u-banned',
+      email: 'banned@lismun.org',
+      full_name: 'Suspended Member',
+      role: 'staff' as const,
+      department_slug: 'volunteers',
+      title: 'Volunteer',
+      banned_until: '2027-01-01T00:00:00Z',
+      setup_completed_at: '2026-11-22T09:00:00Z',
+    },
+    // Included: Executive Board with comma + quotes in name and eb_rank
+    {
+      ...baseProfile,
+      user_id: 'u-eb',
+      email: 'eb@lismun.org',
+      full_name: 'Al-Harbi, "Tariq"',
+      role: 'executive_board' as const,
+      department_slug: 'it',
+      title: 'IT Co-Head',
+      eb_rank: 'co_head' as const,
+      signup_completed_at: '2026-11-29T14:30:00Z',
+    },
+    // Duplicate of u-eb (should be deduplicated)
+    {
+      ...baseProfile,
+      user_id: 'u-eb',
+      email: 'EB@lismun.org',
+      full_name: 'Al-Harbi, "Tariq"',
+      role: 'executive_board' as const,
+      department_slug: 'it',
+      title: 'IT Co-Head',
+      eb_rank: 'co_head' as const,
+      signup_completed_at: '2026-11-29T14:30:00Z',
+    },
+    // Included: Department Head
+    {
+      ...baseProfile,
+      user_id: 'u-head',
+      email: 'head@lismun.org',
+      full_name: 'Nadia Mansour',
+      role: 'department_head' as const,
+      department_slug: 'media_press',
+      department_name: 'Media & Press',
+      title: 'Press Head',
+      setup_completed_at: '2026-11-28T08:15:00Z',
+    },
+    // Included: Admin with blank department
+    {
+      ...baseProfile,
+      user_id: 'u-admin',
+      email: 'admin@lismun.org',
+      full_name: 'Secretariat Officer',
+      role: 'admin' as const,
+      department_slug: null,
+      title: '',
+      setup_completed_at: '2026-11-27T11:00:00Z',
+    },
+    // Included: Staff
+    {
+      ...baseProfile,
+      user_id: 'u-staff',
+      email: 'staff@lismun.org',
+      full_name: 'Omar Zaki',
+      role: 'staff' as const,
+      department_slug: 'security',
+      title: 'Security Team Staff',
+      setup_completed_at: '2026-11-26T16:45:00Z',
+    },
+  ];
+
+  const { csv, count } = buildRegisteredMembersCsv(sampleAccounts, nowMs);
+  assert.equal(count, 4);
+  assert.ok(csv.startsWith('\uFEFFFull Name,Email,Department,Role,Position / Rank,Signup Date\r\n'));
+  assert.equal(csv.includes('\\uFEFF'), false);
+
+  const lines = csv.slice(1).split('\r\n');
+  assert.equal(lines.length, 5);
+  assert.equal(
+    lines[1],
+    '"Al-Harbi, ""Tariq""",eb@lismun.org,Information Technology,Executive Board,IT Co-Head,2026-11-29 14:30:00 UTC'
+  );
+  assert.equal(
+    lines[2],
+    'Nadia Mansour,head@lismun.org,Media & Press,Department Head,Press Head,2026-11-28 08:15:00 UTC'
+  );
+  // Unavailable Department and Position / Rank remain blank ("") rather than invented
+  assert.equal(
+    lines[3],
+    'Secretariat Officer,admin@lismun.org,,Admin,,2026-11-27 11:00:00 UTC'
+  );
+  assert.equal(
+    lines[4],
+    'Omar Zaki,staff@lismun.org,Security,Staff,Security Team Staff,2026-11-26 16:45:00 UTC'
+  );
+
+  // Empty roster returns valid header-only CSV
+  const empty = buildRegisteredMembersCsv([], nowMs);
+  assert.equal(empty.count, 0);
+  assert.equal(empty.csv, '\uFEFFFull Name,Email,Department,Role,Position / Rank,Signup Date');
+});
+
+test('AdminPortal places Download All Registered Members button strictly in Super Admin EB Sign Ups view', () => {
+  const adminPortalSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/portals/AdminPortal.tsx'), 'utf8');
+  assert.equal(adminPortalSrc.includes('Download All Registered Members'), true);
+  assert.equal(adminPortalSrc.includes('Download Registered EB Members'), false);
+
+  const ebSignupsIdx = adminPortalSrc.indexOf("activeTab === 'eb_signups' && isSuper");
+  const accountsTabIdx = adminPortalSrc.indexOf("activeTab === 'accounts'");
+  const downloadBtnIdx = adminPortalSrc.indexOf('Download All Registered Members');
+  const metricLedgerIdx = adminPortalSrc.indexOf('<MetricLedger', ebSignupsIdx);
+
+  assert.ok(ebSignupsIdx > 0 && accountsTabIdx > ebSignupsIdx);
+  assert.ok(downloadBtnIdx > ebSignupsIdx && downloadBtnIdx < metricLedgerIdx);
+  assert.ok(downloadBtnIdx < accountsTabIdx);
+  assert.equal(adminPortalSrc.indexOf('Download All Registered Members', downloadBtnIdx + 1), -1);
+});
+
+
