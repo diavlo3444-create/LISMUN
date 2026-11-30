@@ -1237,7 +1237,40 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                   </form>
 
                   <section className="portal-surface space-y-4 p-5">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
+                    <button
+                    type="button"
+                    onClick={() => {
+                      const registeredEb = accounts.filter((account) =>
+                        account.role === 'executive_board' && Boolean(account.setup_completed_at)
+                      );
+                      const csvCell = (value: unknown) => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+                      const rows = [
+                        ['Full Name', 'Email', 'Department', 'EB Rank', 'Account Signup Date'],
+                        ...registeredEb.map((account) => [
+                          account.full_name,
+                          account.email,
+                          account.department_slug,
+                          account.eb_rank || account.title,
+                          account.setup_completed_at ? new Date(account.setup_completed_at).toISOString() : '',
+                        ]),
+                      ];
+                      const csv = rows.map((row) => row.map(csvCell).join(',')).join('\\r\\n');
+                      const blob = new Blob(['\\uFEFF', csv], { type: 'text/csv;charset=utf-8' });
+                      const url = URL.createObjectURL(blob);
+                      const link = document.createElement('a');
+                      link.href = url;
+                      link.download = 'lismun-registered-eb-members.csv';
+                      document.body.appendChild(link);
+                      link.click();
+                      link.remove();
+                      URL.revokeObjectURL(url);
+                      addToast(`Downloaded ${registeredEb.length} completed EB signups.`, 'success');
+                    }}
+                    className="portal-btn-primary"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Download Registered EB Members
+                  </button>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <p className="font-mono text-[10px] tracking-[0.18em] text-[#83b5ed] uppercase">Super Admin Only</p>
                         <h3 className="mt-1 font-display text-2xl font-medium text-[#edf3fb]">Bulk Account Import</h3>
