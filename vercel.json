@@ -7,6 +7,18 @@
   },
   "headers": [
     {
+      "source": "/",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/(.*\\.html)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
       "source": "/robots.txt",
       "headers": [
         { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
@@ -36,6 +48,6 @@
   "rewrites": [
     { "source": "/api", "destination": "/api/index" },
     { "source": "/api/(.*)", "destination": "/api/index?__lismun_path=$1" },
-    { "source": "/((?!api$|api/|assets/|src/)(?!robots\\.txt$|sitemap\\.xml$|favicon\\.ico$|favicon\\.svg$|favicon-16x16\\.png$|favicon-32x32\\.png$|apple-touch-icon\\.png$|pwa-192x192\\.png$|pwa-512x512\\.png$|pwa-maskable-512x512\\.png$|site\\.webmanifest$).*)", "destination": "/index.html" }
+    { "source": "/((?!api$|api/|assets/|src/)(?!robots\\.txt$|sitemap\\.xml$|favicon\\.ico$|favicon\\.svg$|favicon-16x16\\.png$|favicon-32x32\\.png$|apple-touch-icon\\.png$|pwa-192x192\\.png$|pwa-512x512\\.png$|pwa-maskable-512x512\\.png$|site\\.webmanifest).*)", "destination": "/index.html" }
   ]
 }
