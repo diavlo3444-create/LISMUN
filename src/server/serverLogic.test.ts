@@ -2177,5 +2177,166 @@ test('GET /api/applications medical visibility: Super Admin, Admin, scoped Heads
   }
 });
 
+test('Gmail decision emails endpoint (/api/emails/decision-batches) & Delegate Handbook shortcuts', async () => {
+  const { setPoolForTests } = await import('./db/pool.ts');
+  const { resetMigrationCacheForTests } = await import('./db/migrate.ts');
+  const { default: vercelHandler } = await import('../../api/index.ts');
+  resetMigrationCacheForTests();
+
+  const adminId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const staffId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const adminToken = 'gmail-test-admin-token';
+  const staffToken = 'gmail-test-staff-token';
+  const sessions = new Map<string, string>([
+    [hashOpaqueToken(adminToken), adminId],
+    [hashOpaqueToken(staffToken), staffId],
+  ]);
+
+  let writeQueryCount = 0;
+  const appRows = [
+    { id: 'acc-1', applicant_name: 'Nora Sec', email: 'Nora@Example.com', application_type: 'security', department_slug: 'security', position: 'Team Member', application_code: 'SEC-001', status: 'accepted' },
+    { id: 'acc-2', applicant_name: 'Nora Dup', email: 'nora@example.com', application_type: 'volunteers', department_slug: 'volunteers', position: 'Team Member', application_code: 'VOL-002', status: 'accepted' },
+    { id: 'acc-3', applicant_name: 'Tariq Del', email: 'tariq@example.com', application_type: 'delegate', department_slug: 'dcc', position: null, application_code: 'DEL-003', status: 'accepted' },
+    { id: 'acc-bad', applicant_name: 'Bad Email', email: 'invalid', application_type: 'media', department_slug: 'media_press', position: null, application_code: 'MED-004', status: 'accepted' },
+    { id: 'rej-1', applicant_name: 'Reem Chair', email: 'reem@example.com', application_type: 'chair', department_slug: 'dcc', position: null, application_code: 'CHR-005', status: 'rejected' },
+    { id: 'pend-1', applicant_name: 'Pending App', email: 'pend@example.com', application_type: 'security', department_slug: 'security', position: null, application_code: 'SEC-006', status: 'pending' },
+    { id: 'wait-1', applicant_name: 'Waitlisted App', email: 'wait@example.com', application_type: 'press', department_slug: 'media_press', position: null, application_code: 'PRS-007', status: 'waitlisted' },
+    { id: 'wd-1', applicant_name: 'Withdrawn App', email: 'wd@example.com', application_type: 'delegate', department_slug: 'dcc', position: null, application_code: 'DEL-008', status: 'withdrawn' },
+  ];
+
+  const mockPool = {
+    async query(sql: string, params: unknown[] = []) {
+      const q = sql.replace(/\s+/g, ' ').trim();
+      if (
+        /^(INSERT|UPDATE|DELETE)\s/i.test(q) &&
+        /(applications|email_deliveries|email_manual_confirmations)/i.test(q)
+      ) {
+        writeQueryCount += 1;
+      }
+      if (q.startsWith('SELECT user_id FROM sessions')) {
+        const uid = sessions.get(String(params[0]));
+        return { rows: uid ? [{ user_id: uid }] : [] };
+      }
+      if (q.includes('FROM profiles p JOIN users u ON u.id = p.user_id')) {
+        const uid = String(params[0]);
+        if (uid !== adminId && uid !== staffId) return { rows: [] };
+        return {
+          rows: [{
+            user_id: uid,
+            email: uid === adminId ? 'admin@lismun.org' : 'staff@lismun.org',
+            full_name: uid === adminId ? 'Admin User' : 'Staff User',
+            role: uid === adminId ? 'admin' : 'staff',
+            department_id: null,
+            department_slug: uid === adminId ? null : 'volunteers',
+            department_name: null,
+            title: uid === adminId ? 'Admin' : 'Staff',
+            division: null,
+            gender: null,
+            phone: null,
+            is_active: true,
+            eb_rank: null,
+            eb_permissions: {},
+            permissions: {},
+            reporting_head_id: null,
+            banned_until: null,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          }],
+        };
+      }
+      if (q.startsWith('SELECT id, slug, name, description, is_sectioned')) {
+        return { rows: [] };
+      }
+      if (q.includes("FROM applications WHERE status IN ('accepted', 'rejected')")) {
+        return { rows: appRows.filter((r) => r.status === 'accepted' || r.status === 'rejected') };
+      }
+      return { rows: [] };
+    },
+    async connect() {
+      return { query: (sql: string, params?: unknown[]) => mockPool.query(sql, params), release: () => {} };
+    },
+  };
+
+  const prevDbUrl = process.env.DATABASE_URL;
+  const prevResendKey = process.env.RESEND_API_KEY;
+  const prevEmailFrom = process.env.EMAIL_FROM;
+
+  process.env.DATABASE_URL = 'postgres://mock-for-unit-test';
+  delete process.env.RESEND_API_KEY;
+  delete process.env.EMAIL_FROM;
+  setPoolForTests(mockPool as unknown as import('pg').Pool);
+
+  const server = http.createServer((req, res) => {
+    void vercelHandler(req, res);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  try {
+    const addr = server.address();
+    assert.ok(addr && typeof addr === 'object');
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    // 1. Staff blocked (403) & unauth blocked (401)
+    assert.equal((await fetch(`${baseUrl}/api/emails/decision-batches`)).status, 401);
+    assert.equal(
+      (await fetch(`${baseUrl}/api/emails/decision-batches`, {
+        headers: { Authorization: `Bearer ${staffToken}` },
+      })).status,
+      403
+    );
+
+    // 2. Admin works with ZERO Resend env vars configured
+    const res = await fetch(`${baseUrl}/api/emails/decision-batches`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(res.status, 200);
+    const json = (await res.json()) as {
+      accepted: { recipientCount: number; duplicateEmailCount: number; invalidEmailCount: number; defaultSubject: string; recipients: Array<{ email: string }> };
+      rejected: { recipientCount: number; defaultSubject: string; recipients: Array<{ email: string }> };
+    };
+
+    assert.equal(json.accepted.recipientCount, 2);
+    assert.equal(json.accepted.duplicateEmailCount, 1);
+    assert.equal(json.accepted.invalidEmailCount, 1);
+    assert.equal(json.accepted.defaultSubject, 'LIS MUN — Application Acceptance');
+    assert.deepEqual(
+      json.accepted.recipients.map((r) => r.email),
+      ['nora@example.com', 'tariq@example.com']
+    );
+
+    assert.equal(json.rejected.recipientCount, 1);
+    assert.equal(json.rejected.defaultSubject, 'LIS MUN — Application Update');
+    assert.deepEqual(json.rejected.recipients.map((r) => r.email), ['reem@example.com']);
+
+    // Zero writes/mutations triggered
+    assert.equal(writeQueryCount, 0);
+
+    // 3. Frontend UI verification: zero Resend references, both buttons present, Delegate Handbook shortcuts present
+    const emailsViewSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/portals/EmailsDashboardView.tsx'), 'utf8');
+    assert.equal(/resend/i.test(emailsViewSrc), false);
+    assert.equal(emailsViewSrc.includes('Send All Acceptances'), true);
+    assert.equal(emailsViewSrc.includes('Send All Rejections'), true);
+    assert.equal(emailsViewSrc.includes('/api/emails/decision-batches'), true);
+
+    const navbarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/Navbar.tsx'), 'utf8');
+    const heroSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/HeroSection.tsx'), 'utf8');
+    const navDataSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/data/conferenceData.ts'), 'utf8');
+    assert.equal(navDataSrc.includes("label: 'Delegate Handbook'"), true);
+    assert.equal(navbarSrc.includes("navigate('/learn')"), true);
+    assert.equal(heroSrc.includes('Delegate Handbook'), true);
+    assert.equal(heroSrc.includes('Everything you need to prepare for LISMUN.'), true);
+    assert.equal(heroSrc.includes("navigate('/learn')"), true);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    setPoolForTests(null);
+    resetMigrationCacheForTests();
+    if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDbUrl;
+    if (prevResendKey !== undefined) process.env.RESEND_API_KEY = prevResendKey;
+    if (prevEmailFrom !== undefined) process.env.EMAIL_FROM = prevEmailFrom;
+  }
+});
+
+
 
 

@@ -389,3 +389,33 @@ export interface SimpleEmailOverviewResponse {
   history: SimpleEmailHistoryItem[];
 }
 
+export interface DecisionEmailRecipient {
+  id: string;
+  name: string;
+  email: string;
+  applicationType: string;
+  department: string;
+  departmentSlug: string | null;
+  position: string | null;
+  applicationCode: string | null;
+}
+
+export interface DecisionEmailBucketSummary {
+  status: 'accepted' | 'rejected';
+  recipientCount: number;
+  invalidEmailCount: number;
+  duplicateEmailCount: number;
+  defaultSubject: string;
+  defaultBody: string;
+  recipients: DecisionEmailRecipient[];
+}
+
+export interface DecisionEmailOverviewResponse {
+  accepted: DecisionEmailBucketSummary;
+  rejected: DecisionEmailBucketSummary;
+  maxGmailUrlLength: number;
+  maxBccPerBatch: number;
+  fetchedAt: string;
+}
+
+

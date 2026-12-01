@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { ArrowDownRight, ArrowRight } from 'lucide-react';
+import { ArrowDownRight, ArrowRight, BookOpen } from 'lucide-react';
 import type { AtlasSectionId } from '../types/atlas';
 import {
   createAtlasScrollContext,
@@ -138,7 +138,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
             <div
               data-hero-stagger
-              className="mt-7 flex flex-wrap items-center gap-6 border-t border-[#263D59]/70 pt-6 lg:mt-9 lg:pt-8"
+              className="mt-7 flex flex-wrap items-center gap-5 border-t border-[#263D59]/70 pt-6 lg:mt-9 lg:pt-8"
             >
               <button
                 type="button"
@@ -149,6 +149,30 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 <ArrowRight className="atlas-btn-arrow h-4 w-4 text-[#D5BD8B]" />
               </button>
 
+              <a
+                href="/learn"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  navigate('/learn');
+                }}
+                data-testid="hero-handbook-shortcut"
+                className="group inline-flex items-center gap-3 border border-[#B89A62]/55 bg-[#051020]/90 px-4 py-2.5 text-left transition-colors hover:border-[#D5BD8B] hover:bg-[#081931] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center border border-[#B89A62]/45 bg-[#030914] text-[#D5BD8B] transition-colors group-hover:border-[#D5BD8B]">
+                  <BookOpen className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className="flex flex-col">
+                  <span className="inline-flex items-center gap-1.5 font-sans text-xs font-medium tracking-[0.14em] text-[#F3EDE0] uppercase">
+                    <span>Delegate Handbook</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[#D5BD8B] transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
+                  </span>
+                  <span className="font-sans text-[11px] text-[#83B5ED]/85">
+                    Everything you need to prepare for LISMUN.
+                  </span>
+                </span>
+              </a>
+
               <button
                 type="button"
                 onClick={() => onNavigate('about')}
@@ -157,18 +181,6 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 <span>Explore the Atlas</span>
                 <ArrowDownRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:translate-y-0.5" />
               </button>
-
-              <a
-                href="/learn"
-                onClick={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                  e.preventDefault();
-                  navigate('/learn');
-                }}
-                className="inline-flex items-center gap-2 py-2 font-mono text-[11px] tracking-[0.16em] text-[#83B5ED] uppercase underline-offset-4 transition-colors hover:text-[#D5BD8B] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
-              >
-                <span>Delegate Handbook</span>
-              </a>
             </div>
 
             <div

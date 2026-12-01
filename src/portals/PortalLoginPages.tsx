@@ -145,11 +145,8 @@ export const PortalDirectoryPage: React.FC = () => {
             />
           </div>
           <div className="flex items-center justify-between gap-3 px-5 py-3.5">
-            <span className="font-mono text-[11px] text-[#E8E1D2]/75">Resend Bulk Email</span>
-            <StatusLabel
-              status={systemStatus?.resendConfigured ? 'Configured' : 'Manual Gmail Ready'}
-              tone={systemStatus?.resendConfigured ? 'green' : 'gold'}
-            />
+            <span className="font-mono text-[11px] text-[#E8E1D2]/75">Decision Emails</span>
+            <StatusLabel status="Gmail BCC Drafts Ready" tone="gold" />
           </div>
           <div className="flex items-center justify-between gap-3 px-5 py-3.5">
             <span className="font-mono text-[11px] text-[#E8E1D2]/75">Shared Gmail OAuth2</span>

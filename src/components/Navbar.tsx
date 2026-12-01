@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Menu, X } from 'lucide-react';
+import { BookOpen, Menu, X } from 'lucide-react';
+import { navigate } from '../client/router';
 import { ATLAS_NAV_ITEMS } from '../data/conferenceData';
 import type { AtlasSectionId } from '../types/atlas';
 
@@ -84,28 +85,45 @@ export const Navbar: React.FC<NavbarProps> = ({
           LISMUN
         </a>
 
-        {/* Zone 2: 5 Concise Single-Line Section Links */}
+        {/* Zone 2: 5 Concise Single-Line Section & Handbook Links */}
         <nav
           aria-label="Primary Atlas Navigation"
-          className="hidden items-center gap-7 md:flex"
+          className="hidden items-center gap-5 lg:gap-7 md:flex"
         >
           {ATLAS_NAV_ITEMS.map((item) => {
+            const isHandbook = item.id === 'experience';
             const isActive = activeSection === item.id;
             return (
               <a
                 key={item.id}
-                href={`#${item.id}`}
+                href={isHandbook ? '/learn' : `#${item.id}`}
                 onClick={(e) => {
+                  if (
+                    isHandbook &&
+                    (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)
+                  ) {
+                    return;
+                  }
                   e.preventDefault();
-                  handleLinkClick(item.id);
+                  setMobileOpen(false);
+                  if (isHandbook) {
+                    navigate('/learn');
+                  } else {
+                    handleLinkClick(item.id);
+                  }
                 }}
                 aria-current={isActive ? 'page' : undefined}
-                className={`group relative py-1 font-sans text-xs font-medium tracking-[0.14em] uppercase whitespace-nowrap shrink-0 transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B] ${
-                  isActive
-                    ? 'text-[#D5BD8B]'
-                    : 'text-[#E8E1D2]/72 hover:text-[#E8E1D2]'
+                className={`group relative inline-flex items-center gap-1.5 py-1 font-sans text-xs font-medium tracking-[0.14em] uppercase whitespace-nowrap shrink-0 transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B] ${
+                  isHandbook
+                    ? 'text-[#D5BD8B] hover:text-[#F3EDE0]'
+                    : isActive
+                      ? 'text-[#D5BD8B]'
+                      : 'text-[#E8E1D2]/72 hover:text-[#E8E1D2]'
                 }`}
               >
+                {isHandbook && (
+                  <BookOpen className="h-3.5 w-3.5 text-[#D5BD8B]" aria-hidden="true" />
+                )}
                 <span>{item.label}</span>
                 <span
                   aria-hidden="true"
@@ -171,20 +189,37 @@ export const Navbar: React.FC<NavbarProps> = ({
         >
           <ul className="flex flex-col divide-y divide-[#263D59]/40">
             {ATLAS_NAV_ITEMS.map((item) => {
+              const isHandbook = item.id === 'experience';
               const isActive = activeSection === item.id;
               return (
                 <li key={item.id}>
                   <a
-                    href={`#${item.id}`}
+                    href={isHandbook ? '/learn' : `#${item.id}`}
                     onClick={(e) => {
+                      if (
+                        isHandbook &&
+                        (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)
+                      ) {
+                        return;
+                      }
                       e.preventDefault();
-                      handleLinkClick(item.id);
+                      setMobileOpen(false);
+                      if (isHandbook) {
+                        navigate('/learn');
+                      } else {
+                        handleLinkClick(item.id);
+                      }
                     }}
                     className={`flex items-center justify-between py-3.5 text-sm tracking-[0.12em] uppercase ${
-                      isActive ? 'text-[#D5BD8B]' : 'text-[#E8E1D2]/80'
+                      isHandbook || isActive ? 'text-[#D5BD8B]' : 'text-[#E8E1D2]/80'
                     }`}
                   >
-                    <span>{item.label}</span>
+                    <span className="inline-flex items-center gap-2">
+                      {isHandbook && (
+                        <BookOpen className="h-4 w-4 text-[#D5BD8B]" aria-hidden="true" />
+                      )}
+                      <span>{item.label}</span>
+                    </span>
                     <span className="font-mono text-[11px] text-[#B89A62]/75">
                       {item.roman}
                     </span>

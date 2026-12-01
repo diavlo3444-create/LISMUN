@@ -20,8 +20,18 @@ import {
   resolveEmailTemplate,
   sanitizeEmailError,
 } from '../../shared/permissions.ts';
+import {
+  ACCEPTANCE_EMAIL_SUBJECT,
+  DEFAULT_ACCEPTANCE_EMAIL_BODY,
+  DEFAULT_MAX_BCC_PER_BATCH,
+  DEFAULT_MAX_GMAIL_URL_LENGTH,
+  DEFAULT_REJECTION_EMAIL_BODY,
+  REJECTION_EMAIL_SUBJECT,
+  filterAndDeduplicateDecisionRecipients,
+} from '../../shared/emailBatches.ts';
 import type {
   ConferenceApplication,
+  DecisionEmailOverviewResponse,
   EmailTargetDepartment,
   SimpleEmailGroupSummary,
   SimpleEmailHistoryItem,
@@ -339,6 +349,86 @@ function buildStaffRegistrationBody(name: string, departmentLabel: string): stri
     .replace(/\{\{name\}\}/g, name.trim() || 'Applicant')
     .replace(/\{\{department\}\}/g, departmentLabel);
 }
+
+// GET /api/emails/decision-batches
+// Fetches official accepted and rejected applicants with valid, deduplicated emails
+// for manual Gmail BCC composition. Does not require Resend or modify delivery/app status.
+emailsRouter.get('/decision-batches', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    if (!requireEmailActor(req)) {
+      res.status(403).json({ error: 'FORBIDDEN', message: 'Admin or HR Head access required.' });
+      return;
+    }
+
+    const pool = getPool();
+    const appsRes = await pool.query<
+      Pick<
+        ConferenceApplication,
+        | 'id'
+        | 'applicant_name'
+        | 'email'
+        | 'application_type'
+        | 'department_slug'
+        | 'position'
+        | 'application_code'
+        | 'status'
+      >
+    >(
+      `SELECT id, applicant_name, email, application_type, department_slug, position, application_code, status
+       FROM applications
+       WHERE status IN ('accepted', 'rejected')
+       ORDER BY created_at ASC`
+    );
+
+    const acceptedFiltered = filterAndDeduplicateDecisionRecipients(appsRes.rows, 'accepted');
+    const rejectedFiltered = filterAndDeduplicateDecisionRecipients(appsRes.rows, 'rejected');
+
+    const mapRecipients = (
+      items: typeof acceptedFiltered.recipients
+    ): DecisionEmailOverviewResponse['accepted']['recipients'] =>
+      items.map((item) => ({
+        id: item.id,
+        name: item.name,
+        email: item.email,
+        applicationType: item.applicationType,
+        department: formatDepartmentDisplayName(
+          item.applicationType || item.departmentSlug,
+          item.position
+        ),
+        departmentSlug: item.departmentSlug,
+        position: item.position,
+        applicationCode: item.applicationCode,
+      }));
+
+    const payload: DecisionEmailOverviewResponse = {
+      accepted: {
+        status: 'accepted',
+        recipientCount: acceptedFiltered.recipients.length,
+        invalidEmailCount: acceptedFiltered.invalidEmailCount,
+        duplicateEmailCount: acceptedFiltered.duplicateEmailCount,
+        defaultSubject: ACCEPTANCE_EMAIL_SUBJECT,
+        defaultBody: DEFAULT_ACCEPTANCE_EMAIL_BODY,
+        recipients: mapRecipients(acceptedFiltered.recipients),
+      },
+      rejected: {
+        status: 'rejected',
+        recipientCount: rejectedFiltered.recipients.length,
+        invalidEmailCount: rejectedFiltered.invalidEmailCount,
+        duplicateEmailCount: rejectedFiltered.duplicateEmailCount,
+        defaultSubject: REJECTION_EMAIL_SUBJECT,
+        defaultBody: DEFAULT_REJECTION_EMAIL_BODY,
+        recipients: mapRecipients(rejectedFiltered.recipients),
+      },
+      maxGmailUrlLength: DEFAULT_MAX_GMAIL_URL_LENGTH,
+      maxBccPerBatch: DEFAULT_MAX_BCC_PER_BATCH,
+      fetchedAt: new Date().toISOString(),
+    };
+
+    res.json(payload);
+  } catch (err) {
+    next(err);
+  }
+});
 
 // GET /api/emails/simple-overview
 emailsRouter.get('/simple-overview', async (req: AuthenticatedRequest, res, next) => {

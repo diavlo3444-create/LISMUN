@@ -30,6 +30,15 @@ import {
   buildGmailComposeUrl,
   mergeAndDeduplicateFailedEmails,
 } from '../client/failedEmailHelpers.ts';
+import {
+  ACCEPTANCE_EMAIL_SUBJECT,
+  DEFAULT_ACCEPTANCE_EMAIL_BODY,
+  DEFAULT_REJECTION_EMAIL_BODY,
+  REJECTION_EMAIL_SUBJECT,
+  buildGmailBccComposeUrl,
+  buildGmailDecisionBatches,
+  filterAndDeduplicateDecisionRecipients,
+} from './emailBatches.ts';
 import type { ConferenceApplication, EmailDeliveryRecord, FailedEmailItem, UserProfile } from './types.ts';
 
 function makeUser(overrides: Partial<UserProfile> = {}): UserProfile {
@@ -678,4 +687,74 @@ test('Redesigned intake forms: Media Q11-Q18 rules, Volunteers Q11-Q13 isolation
   assert.ok(invalidChair.errors.grade_or_year);
   assert.ok(invalidChair.errors.statement);
 });
+
+test('Gmail BCC decision drafts: strict status filtering, deduplication, exact subjects, and URL-safe multi-batch splitting', () => {
+  const sampleRows = [
+    { id: '1', applicant_name: 'Amina', email: 'Amina@example.com ', application_type: 'security', department_slug: 'security', position: 'Member', application_code: 'SEC-1', status: 'accepted' },
+    { id: '2', applicant_name: 'Amina Dup', email: 'amina@example.com', application_type: 'volunteers', department_slug: 'volunteers', position: 'Member', application_code: 'VOL-2', status: 'accepted' },
+    { id: '3', applicant_name: 'Omar', email: 'omar@example.com', application_type: 'delegate', department_slug: 'dcc', position: null, application_code: 'DEL-3', status: 'accepted' },
+    { id: '4', applicant_name: 'Invalid Email', email: 'not-an-email', application_type: 'media', department_slug: 'media_press', position: null, application_code: 'MED-4', status: 'accepted' },
+    { id: '5', applicant_name: 'Pending', email: 'pend@example.com', application_type: 'press', department_slug: 'media_press', position: null, application_code: 'PRS-5', status: 'pending' },
+    { id: '6', applicant_name: 'Waitlisted', email: 'wait@example.com', application_type: 'delegate', department_slug: 'dcc', position: null, application_code: 'DEL-6', status: 'waitlisted' },
+    { id: '7', applicant_name: 'Withdrawn', email: 'wd@example.com', application_type: 'security', department_slug: 'security', position: null, application_code: 'SEC-7', status: 'withdrawn' },
+    { id: '8', applicant_name: 'Rej User', email: 'rej@example.com', application_type: 'chair', department_slug: 'dcc', position: null, application_code: 'CHR-8', status: 'rejected' },
+    { id: '9', applicant_name: 'Rej Invalid', email: '', application_type: 'volunteers', department_slug: 'volunteers', position: null, application_code: 'VOL-9', status: 'rejected' },
+  ];
+
+  const accepted = filterAndDeduplicateDecisionRecipients(sampleRows, 'accepted');
+  assert.deepEqual(accepted.recipients.map((r) => r.email), ['amina@example.com', 'omar@example.com']);
+  assert.equal(accepted.duplicateEmailCount, 1);
+  assert.equal(accepted.invalidEmailCount, 1);
+
+  const rejected = filterAndDeduplicateDecisionRecipients(sampleRows, 'rejected');
+  assert.deepEqual(rejected.recipients.map((r) => r.email), ['rej@example.com']);
+  assert.equal(rejected.invalidEmailCount, 1);
+
+  // Zero recipients produces zero batches
+  assert.deepEqual(
+    buildGmailDecisionBatches({
+      emails: [],
+      subject: ACCEPTANCE_EMAIL_SUBJECT,
+      bodyText: DEFAULT_ACCEPTANCE_EMAIL_BODY,
+    }),
+    []
+  );
+
+  // Single Gmail BCC URL must use bcc only (never to/cc) and exact subject
+  const singleUrl = buildGmailBccComposeUrl({
+    bccEmails: accepted.recipients.map((r) => r.email),
+    subject: ACCEPTANCE_EMAIL_SUBJECT,
+    bodyText: DEFAULT_ACCEPTANCE_EMAIL_BODY,
+  });
+  const parsed = new URL(singleUrl);
+  assert.equal(parsed.origin, 'https://mail.google.com');
+  assert.equal(parsed.searchParams.get('view'), 'cm');
+  assert.equal(parsed.searchParams.get('fs'), '1');
+  assert.equal(parsed.searchParams.get('to'), null);
+  assert.equal(parsed.searchParams.get('cc'), null);
+  assert.equal(parsed.searchParams.get('bcc'), 'amina@example.com,omar@example.com');
+  assert.equal(parsed.searchParams.get('su'), 'LIS MUN — Application Acceptance');
+  assert.equal(parsed.searchParams.get('body'), DEFAULT_ACCEPTANCE_EMAIL_BODY);
+
+  // Large recipient list (160 recipients) must split into multiple batches within URL limit without dropping anyone
+  const largeEmails = Array.from({ length: 160 }, (_, idx) => `delegate.${idx + 1}@lismun-school.org`);
+  const batches = buildGmailDecisionBatches({
+    emails: largeEmails,
+    subject: REJECTION_EMAIL_SUBJECT,
+    bodyText: DEFAULT_REJECTION_EMAIL_BODY,
+  });
+  assert.ok(batches.length >= 3);
+  const combined = batches.flatMap((b) => b.emails);
+  assert.equal(combined.length, 160);
+  assert.deepEqual(combined, largeEmails);
+  for (const batch of batches) {
+    assert.ok(batch.urlLength <= 1850, `Expected batch URL length <= 1850, got ${batch.urlLength}`);
+    const u = new URL(batch.gmailUrl);
+    assert.equal(u.searchParams.get('to'), null);
+    assert.equal(u.searchParams.get('cc'), null);
+    assert.equal(u.searchParams.get('su'), 'LIS MUN — Application Update');
+    assert.ok((u.searchParams.get('bcc') || '').length > 0);
+  }
+});
+
 
