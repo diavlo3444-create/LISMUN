@@ -24,11 +24,15 @@ import {
   SponsorsManagerView,
 } from './OperationalHubComponents';
 import { LiveQrScannerWorkspace, MyQrPassView } from './ScannerAndPassPages';
-import { formatApplicationAnswersForReview } from '../shared/intake';
+import {
+  formatApplicationAnswersForReview,
+  formatMedicalDisclosureSummary,
+} from '../shared/intake';
 import {
   canonicalDepartmentForStorage,
   formatDepartmentDisplayName,
   hasPermission,
+  isEbHeadActor,
 } from '../shared/permissions';
 import type { ConferenceApplication } from '../shared/types';
 
@@ -92,6 +96,12 @@ export const HeadPortal: React.FC = () => {
   const isDcc = deptSlug === 'dcc';
   const isCoHead = effectiveActor?.eb_rank === 'co_head';
   const canScan = deptSlug === 'security' || hasPermission(effectiveActor, 'qr.scan', departments);
+  const canViewMedical = Boolean(
+    effectiveActor &&
+      !isHr &&
+      isEbHeadActor(effectiveActor) &&
+      hasPermission(effectiveActor, 'applications.view_confidential', departments)
+  );
 
   const [activeTab, setActiveTab] = useState(isCoHead ? 'my_qr' : 'registrations');
   const [apps, setApps] = useState<ConferenceApplication[]>([]);
@@ -183,7 +193,9 @@ export const HeadPortal: React.FC = () => {
           <MetricLedger
             items={[
               { label: 'Scoped Queue', value: apps.length, accent: 'gold', detail: isHr ? 'Secretariat-accepted roster' : 'Records within active scope' },
-              { label: 'Confidential Medical Isolation', value: 'Active', accent: 'green', detail: 'Medical fields stripped server-side' },
+              canViewMedical
+                ? { label: 'Departmental Medical Access', value: 'Scoped', accent: 'gold', detail: 'Read-only within department scope' }
+                : { label: 'Confidential Medical Isolation', value: 'Active', accent: 'green', detail: 'Medical fields stripped server-side' },
               { label: 'Division Binding', value: effectiveActor?.gender ? `${effectiveActor.gender} division` : 'Unified', accent: 'default', detail: `Department: ${deptSlug}` },
             ]}
           />
@@ -218,7 +230,7 @@ export const HeadPortal: React.FC = () => {
           <PortalPageHeader
             kicker="Stage 1 Departmental Screening"
             title="Pending Applicant Screening"
-            subtitle="Showing pending applications within your scope only. Final admission status and medical disclosures are isolated to Secretariat Admins."
+            subtitle="Showing applications within your department and section scope only. Medical disclosures are read-only; final admission decisions remain with Secretariat Admins."
           />
 
           <div className="flex flex-wrap gap-2 border-b border-[#263D59]/50 pb-3">
@@ -309,6 +321,20 @@ export const HeadPortal: React.FC = () => {
                     </div>
                   </div>
 
+                  {canViewMedical && (() => {
+                    const medical = formatMedicalDisclosureSummary(a);
+                    return (
+                      <div className="border border-[#DC2626]/45 bg-[#16080D]/80 p-3.5 text-xs">
+                        <p className="font-mono text-[10px] tracking-[0.16em] text-[#FCA5A5] uppercase">
+                          Medical Conditions &amp; Disclosures
+                        </p>
+                        <p className="mt-1.5 break-words whitespace-pre-wrap leading-relaxed text-[#E8E1D2]/85">
+                          {medical.displayText}
+                        </p>
+                      </div>
+                    );
+                  })()}
+
                   {a.experience && (
                     <div className="border border-[#263D59]/50 bg-[#030914]/80 p-3.5 font-sans text-xs">
                       <p className="font-mono text-[10px] tracking-[0.14em] text-[#B89A62] uppercase">
@@ -327,7 +353,7 @@ export const HeadPortal: React.FC = () => {
                   )}
 
                   {(() => {
-                    const formatted = formatApplicationAnswersForReview(a, { includeMedical: false });
+                    const formatted = formatApplicationAnswersForReview(a, { includeMedical: canViewMedical });
                     if (formatted.length === 0) return null;
                     return (
                       <div className="space-y-2.5 border border-[#263D59]/50 bg-[#030914]/80 p-3.5 text-xs">

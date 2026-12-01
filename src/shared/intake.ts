@@ -64,50 +64,29 @@ export interface IntakeQuestion {
 
 export const SECURITY_QUESTIONS: readonly IntakeQuestion[] = [
   {
-    id: 'security_why_join',
-    number: 9,
-    label: 'Why are you interested in joining LIS MUN as Security?',
+    id: 'security_why_team',
+    number: 1,
+    label: 'Why do you want to be part of the LIS MUN Security Team?',
     minWords: 1,
     kind: 'textarea',
-    placeholder:
-      'Share your motivation for serving in conference Security & Protocol and upholding safety across committees...',
+    placeholder: 'Write your answer here...',
   },
   {
-    id: 'security_difference',
-    number: 10,
-    label: 'What makes you different from other candidates?',
+    id: 'security_high_pressure',
+    number: 2,
+    label: 'How do you usually handle high pressure situations?',
     minWords: 1,
     kind: 'textarea',
-    placeholder:
-      'Highlight your discipline, situational awareness, composure under pressure, or leadership qualities...',
+    placeholder: 'Write your answer here...',
   },
   {
-    id: 'security_negligent_teammate',
-    number: 11,
+    id: 'security_unsafe_report',
+    number: 3,
     label:
-      'You notice that one of your fellow security members is ignoring their responsibilities. What would you do?',
+      'If a delegate reports that someone is making them feel unsafe, but there’s no clear evidence. What would you do?',
     minWords: 1,
     kind: 'textarea',
-    placeholder:
-      'Describe how you would address the situation professionally, protect coverage at the post, and follow chain of command...',
-  },
-  {
-    id: 'security_allergies_has',
-    number: 12,
-    label: 'Do you have any allergies?',
-    minWords: 1,
-    kind: 'yes_no',
-    hint: 'Select Yes or No. If Yes, please explain below so our team can accommodate you safely.',
-    placeholder: 'Select Yes or No',
-  },
-  {
-    id: 'security_additional_info_has',
-    number: 13,
-    label: 'Do you have any inquiries or additional information you would like us to know?',
-    minWords: 1,
-    kind: 'yes_no',
-    hint: 'Select Yes or No. If Yes, please explain below.',
-    placeholder: 'Select Yes or No',
+    placeholder: 'Write your answer here...',
   },
 ] as const;
 
@@ -281,6 +260,13 @@ export const QUESTIONS_BY_TRACK: Record<
 
 // Map legacy & current keys to human-readable labels for Admin/Head review panels
 const LEGACY_AND_CURRENT_LABELS: Record<string, string> = {
+  security_why_join: 'Why are you interested in joining LIS MUN as Security?',
+  security_difference: 'What makes you different from other candidates?',
+  security_negligent_teammate:
+    'You notice that one of your fellow security members is ignoring their responsibilities. What would you do?',
+  security_allergies_has: 'Do you have any allergies?',
+  security_additional_info_has:
+    'Do you have any inquiries or additional information you would like us to know?',
   security_emergency: 'Emergency Problem-Solving Scenario',
   security_teamwork: 'Teamwork & Chain of Command',
   security_motivation: 'Motivation & Commitment',
@@ -589,31 +575,12 @@ export function validateTeamIntakePayload(
   if (payload.track === 'security') {
     for (const q of SECURITY_QUESTIONS) {
       const raw = String(answers[q.id] ?? '').trim();
-      if (q.kind === 'yes_no') {
-        if (!parseYesNo(raw)) {
-          errors[q.id] = `Please select Yes or No for: ${q.label}`;
-        }
-        continue;
-      }
       const wc = wordCount(raw);
       if (wc < q.minWords) {
         errors[q.id] =
           q.minWords > 1
             ? `${q.label} requires at least ${q.minWords} words (currently ${wc}).`
             : `Please provide a response for: ${q.label}`;
-      }
-    }
-    if (parseYesNo(answers.security_allergies_has) === 'Yes') {
-      const details = String(answers.security_allergies_details ?? '').trim();
-      if (details.length < 2) {
-        errors.security_allergies_details = 'Please describe your allergies above.';
-      }
-    }
-    if (parseYesNo(answers.security_additional_info_has) === 'Yes') {
-      const infoDetails = String(answers.security_additional_info_details ?? '').trim();
-      if (infoDetails.length < 2) {
-        errors.security_additional_info_details =
-          'Please enter your inquiry or additional information.';
       }
     }
   } else if (payload.track === 'volunteers') {
@@ -749,20 +716,7 @@ export function formatApplicationAnswersForReview(
     }
     const val = raw[q.id];
     if (val !== undefined && val !== null && String(val).trim() !== '') {
-      let answerText = String(val).trim();
-      if (q.id === 'security_allergies_has') {
-        seen.add('security_allergies_details');
-        const detail = String(raw.security_allergies_details ?? '').trim();
-        if (parseYesNo(answerText) === 'Yes' && detail) {
-          answerText = `Yes — ${detail}`;
-        }
-      } else if (q.id === 'security_additional_info_has') {
-        seen.add('security_additional_info_details');
-        const detail = String(raw.security_additional_info_details ?? '').trim();
-        if (parseYesNo(answerText) === 'Yes' && detail) {
-          answerText = `Yes — ${detail}`;
-        }
-      }
+      const answerText = String(val).trim();
       result.push({
         id: q.id,
         numberLabel: q.number ? `Q${q.number}` : undefined,
@@ -777,14 +731,64 @@ export function formatApplicationAnswersForReview(
   for (const [key, val] of Object.entries(raw)) {
     if (seen.has(key)) continue;
     if (key === 'media_medical_concerns' && !includeMedical) continue;
-    if (key === 'intake_version' || key === 'country_code') continue;
+    if (key === 'intake_version' || key === 'country_code' || key === 'emergency_country_code') continue;
     if (val === undefined || val === null || String(val).trim() === '') continue;
+
+    let answerText = String(val).trim();
+    if (key === 'security_allergies_has') {
+      seen.add('security_allergies_details');
+      const detail = String(raw.security_allergies_details ?? '').trim();
+      if (parseYesNo(answerText) === 'Yes' && detail) {
+        answerText = `Yes — ${detail}`;
+      }
+    } else if (key === 'security_additional_info_has') {
+      seen.add('security_additional_info_details');
+      const detail = String(raw.security_additional_info_details ?? '').trim();
+      if (parseYesNo(answerText) === 'Yes' && detail) {
+        answerText = `Yes — ${detail}`;
+      }
+    } else if (
+      (key === 'security_allergies_details' && raw.security_allergies_has) ||
+      (key === 'security_additional_info_details' && raw.security_additional_info_has)
+    ) {
+      continue;
+    }
+
     result.push({
       id: key,
       questionLabel: LEGACY_AND_CURRENT_LABELS[key] || key.replace(/_/g, ' '),
-      answerText: String(val).trim(),
+      answerText,
     });
   }
 
   return result;
 }
+
+export function formatMedicalDisclosureSummary(
+  app: Pick<ConferenceApplication, 'medical_has_conditions' | 'medical_details' | 'answers'>
+): { hasConditions: boolean; details: string; displayText: string } {
+  const rawDetails = String(app.medical_details ?? '').trim();
+  const rawMediaMed =
+    app.answers &&
+    typeof app.answers === 'object' &&
+    typeof app.answers.media_medical_concerns === 'string'
+      ? app.answers.media_medical_concerns.trim()
+      : '';
+  const fallbackMediaDetails = rawMediaMed && !isNAValue(rawMediaMed) ? rawMediaMed : '';
+  const details = rawDetails || fallbackMediaDetails;
+  const hasConditions = Boolean(app.medical_has_conditions) || Boolean(details);
+
+  if (!hasConditions) {
+    return {
+      hasConditions: false,
+      details: '',
+      displayText: 'Not provided',
+    };
+  }
+  return {
+    hasConditions: true,
+    details,
+    displayText: details ? `Yes — ${details}` : 'Yes — Details not provided',
+  };
+}
+

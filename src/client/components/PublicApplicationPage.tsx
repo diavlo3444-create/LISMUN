@@ -691,11 +691,6 @@ export const PublicApplicationPage: React.FC<{
     (parseYesNo(activeAnswers.media_attend_conference) === 'No' ||
       parseYesNo(activeAnswers.media_attend_orientation) === 'No');
 
-  const securityWrittenQuestions =
-    track === 'security' ? activeQuestions.slice(0, 3) : [];
-  const securityAdditionalQuestions =
-    track === 'security' ? activeQuestions.slice(3) : [];
-
   // Live checklist telemetry for the right rail
   const profileChecks = [
     applicantName.trim().length >= 2,
@@ -772,7 +767,7 @@ export const PublicApplicationPage: React.FC<{
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <label className="block font-sans text-sm font-medium leading-snug text-[#E8E1D2]">
             <span className="mr-2 font-mono text-xs tabular-nums text-[#D5BD8B]">
-              {String(qNum).padStart(2, '0')}.
+              {track === 'security' ? `${qNum}.` : `${String(qNum).padStart(2, '0')}.`}
             </span>
             {q.label}{' '}
             <span className="text-[#83B5ED]" aria-hidden="true">
@@ -853,7 +848,9 @@ export const PublicApplicationPage: React.FC<{
         ) : (
           <>
             <textarea
-              rows={q.minWords >= 40 ? 4 : 3}
+              rows={track === 'security' ? 5 : q.minWords >= 40 ? 4 : 3}
+              required
+              aria-required="true"
               value={val}
               onChange={(e) => updateAnswer(q.id, e.target.value)}
               placeholder={q.placeholder}
@@ -1693,37 +1690,11 @@ export const PublicApplicationPage: React.FC<{
                           </div>
                         )}
 
-                        {track === 'security' ? (
-                          <div className="space-y-6 pt-5">
-                            <div>
-                              <p className="mb-2 font-mono text-[10.5px] tracking-[0.18em] text-[#D5BD8B] uppercase">
-                                Written Protocol Scenarios (9–11)
-                              </p>
-                              <div className="divide-y divide-[#B89A62]/18">
-                                {securityWrittenQuestions.map((q, idx) =>
-                                  renderQuestionRow(q, idx)
-                                )}
-                              </div>
-                            </div>
-
-                            <div className="border-t border-[#B89A62]/25 pt-5">
-                              <p className="mb-2 font-mono text-[10.5px] tracking-[0.18em] text-[#83B5ED] uppercase">
-                                Additional Disclosures (12–13)
-                              </p>
-                              <div className="divide-y divide-[#B89A62]/18">
-                                {securityAdditionalQuestions.map((q, idx) =>
-                                  renderQuestionRow(q, 3 + idx)
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="divide-y divide-[#B89A62]/18 pt-2">
-                            {activeQuestions.map((q, idx) =>
-                              renderQuestionRow(q, idx)
-                            )}
-                          </div>
-                        )}
+                        <div className="divide-y divide-[#B89A62]/18 pt-2">
+                          {activeQuestions.map((q, idx) =>
+                            renderQuestionRow(q, idx)
+                          )}
+                        </div>
                       </div>
 
                       {/* Confidential Medical Disclosure for Volunteers & Press */}

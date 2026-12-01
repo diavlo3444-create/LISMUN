@@ -37,9 +37,16 @@ applicationsRouter.get('/', async (req: AuthenticatedRequest, res, next) => {
     const pool = getPool();
     const scopeMode = String(req.query.scope ?? '').trim();
 
-    const includeMedical =
-      (actor.role === 'super_admin' || actor.role === 'admin') &&
+    const isGlobalAdmin = actor.role === 'super_admin' || actor.role === 'admin';
+    const isHr = isHrActor(actor, req.departments);
+    const canViewHeadMedical =
+      !isGlobalAdmin &&
+      !isHr &&
+      isEbHeadActor(actor) &&
       hasPermission(actor, 'applications.view_confidential', req.departments);
+    const includeMedical =
+      (isGlobalAdmin && hasPermission(actor, 'applications.view_confidential', req.departments)) ||
+      canViewHeadMedical;
 
     const rowsRes = await pool.query<ConferenceApplication>(
       includeMedical
@@ -74,30 +81,40 @@ applicationsRouter.get('/', async (req: AuthenticatedRequest, res, next) => {
            ORDER BY a.created_at DESC`
     );
 
-    const stripMediaMedical = (row: ConferenceApplication): ConferenceApplication => {
-      if (includeMedical || !row.answers || typeof row.answers !== 'object' || !('media_medical_concerns' in row.answers)) {
-        return row;
+    const stripAllMedical = (row: ConferenceApplication): ConferenceApplication => {
+      const {
+        medical_has_conditions: _medFlag,
+        medical_details: _medDetails,
+        ...rest
+      } = row;
+      if (
+        !rest.answers ||
+        typeof rest.answers !== 'object' ||
+        !('media_medical_concerns' in rest.answers)
+      ) {
+        return rest;
       }
-      const { media_medical_concerns: _m, ...safeAnswers } = row.answers;
-      return { ...row, answers: safeAnswers };
+      const { media_medical_concerns: _m, ...safeAnswers } = rest.answers;
+      return { ...rest, answers: safeAnswers };
     };
 
     const allRows = rowsRes.rows;
 
     // 1. Admin / Super Admin (except when impersonating via Test Mode, because effectiveActor becomes department_head!)
-    if (actor.role === 'super_admin' || actor.role === 'admin') {
+    if (isGlobalAdmin) {
+      const adminRows = includeMedical ? allRows : allRows.map(stripAllMedical);
       if (scopeMode === 'recommended') {
         res.json({
-          applications: allRows.filter((a) => Boolean(a.head_recommendation)),
+          applications: adminRows.filter((a) => Boolean(a.head_recommendation)),
         });
         return;
       }
-      res.json({ applications: allRows });
+      res.json({ applications: adminRows });
       return;
     }
 
     // 2. HR Head / HR EB -> Accepted roster (cross-dept & cross-gender), strictly zero medical data
-    if (isHrActor(actor, req.departments)) {
+    if (isHr) {
       const hrRows = (
         scopeMode === 'hr_roster'
           ? allRows.filter((a) => ['media', 'press', 'security', 'volunteers'].includes(a.application_type))
@@ -106,7 +123,7 @@ applicationsRouter.get('/', async (req: AuthenticatedRequest, res, next) => {
             : allRows.filter((a) =>
                 ['accepted', 'rejected', 'waitlisted'].includes(a.status)
               )
-      ).map(stripMediaMedical);
+      ).map(stripAllMedical);
       res.json({ applications: hrRows });
       return;
     }
@@ -115,17 +132,17 @@ applicationsRouter.get('/', async (req: AuthenticatedRequest, res, next) => {
     if (isDccActor(actor, req.departments)) {
       const dccRows = allRows
         .filter((a) => a.application_type === 'delegate' || a.application_type === 'chair')
-        .map(stripMediaMedical);
+        .map((a) => (canViewHeadMedical ? a : stripAllMedical(a)));
       res.json({ applications: dccRows });
       return;
     }
 
-    // 4. Operational Department Heads (media_press / security / volunteers) -> scoped status visibility.
-    // Heads can view all statuses in their own department/section; recommendations remain pending-only.
+    // 4. Operational Department Heads & Co-Heads (media_press / security / volunteers) -> scoped visibility.
+    // Heads can view all statuses and medical disclosures in their own department/section; recommendations remain pending-only.
     if (isEbHeadActor(actor)) {
       const visible = allRows
         .filter((a) => canHeadAccessApplication(actor, a).scopeMatch)
-        .map((a) => redactApplicationForHead(a));
+        .map((a) => redactApplicationForHead(a, { includeMedical: canViewHeadMedical }));
       res.json({ applications: visible });
       return;
     }
@@ -220,7 +237,10 @@ applicationsRouter.post('/:id/recommend', async (req: AuthenticatedRequest, res,
         ]
       );
 
-      return redactApplicationForHead(appRes.rows[0]);
+      const includeHeadMedical =
+        !isHrActor(actor, req.departments) &&
+        hasPermission(actor, 'applications.view_confidential', req.departments);
+      return redactApplicationForHead(appRes.rows[0], { includeMedical: includeHeadMedical });
     });
 
     if (!updated) {

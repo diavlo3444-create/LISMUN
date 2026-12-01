@@ -9,6 +9,8 @@ import {
   useToast,
 } from './components/UiPrimitives';
 import App from '../App';
+import { isEbHeadActor } from '../shared/permissions';
+import type { UserProfile } from '../shared/types';
 
 const SuperAdminSetupPage = lazy(() =>
   import('../portals/SuperAdminSetupPage').then((m) => ({ default: m.SuperAdminSetupPage }))
@@ -87,8 +89,9 @@ const StaffPortal = lazy(() =>
 const PortalGuard: React.FC<{
   loginPath: string;
   allowedRoles: string[];
+  allowCheck?: (actor: UserProfile) => boolean;
   children: React.ReactNode;
-}> = ({ loginPath, allowedRoles, children }) => {
+}> = ({ loginPath, allowedRoles, allowCheck, children }) => {
   const { ready, user, effectiveActor, consumeTestTicket } = useAuth();
   const { addToast } = useToast();
   const [consuming, setConsuming] = useState(false);
@@ -155,7 +158,11 @@ const PortalGuard: React.FC<{
     );
   }
 
-  if (!allowedRoles.includes(effectiveActor.role)) {
+  const permitted =
+    allowedRoles.includes(effectiveActor.role) ||
+    Boolean(allowCheck && allowCheck(effectiveActor));
+
+  if (!permitted) {
     return (
       <div className="portal-app-shell portal-gateway flex min-h-screen items-center justify-center p-6 text-[#E8E1D2]">
         <div className="portal-modal-enter w-full max-w-md border border-[#DC2626]/45 bg-[#050E1C]/92 p-8 text-center shadow-2xl shadow-black/50">
@@ -268,6 +275,7 @@ const RouteRenderer: React.FC = () => {
           <PortalGuard
             loginPath="/head-login"
             allowedRoles={['super_admin', 'admin', 'department_head']}
+            allowCheck={(actor) => isEbHeadActor(actor)}
           >
             <HeadPortal />
           </PortalGuard>

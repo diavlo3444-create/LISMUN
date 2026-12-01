@@ -15,6 +15,7 @@ import {
   verifyPassword,
 } from './services/crypto.ts';
 import { createApiApp } from './app.ts';
+import { formatApplicationAnswersForReview } from '../shared/intake.ts';
 
 test('Crypto service: scrypt password hashing, HMAC tokens, and AES-256-GCM Gmail token encryption', () => {
   const hash = hashPassword('DiplomaticSecret123!');
@@ -870,7 +871,7 @@ test('Security application end-to-end API flow: upload proof, submit conditional
     };
     assert.equal(attachment.file_name, 'marshal-cert.png');
 
-    // 2. Reject missing conditional allergy explanation
+    // 2. Reject missing required Security answer
     const badSubmit = await fetch(`${baseUrl}/api/public/applications/team`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -886,12 +887,9 @@ test('Security application end-to-end API flow: upload proof, submit conditional
         emergency_contact_relationship: 'Parent / Guardian',
         experience: 'Event coordination marshal',
         answers: {
-          security_why_join: 'Ready to maintain protocol excellence.',
-          security_difference: 'Attentive and calm.',
-          security_negligent_teammate: 'Discuss privately and ensure coverage.',
-          security_allergies_has: 'Yes',
-          security_allergies_details: '',
-          security_additional_info_has: 'No',
+          security_why_team: 'Ready to maintain protocol excellence.',
+          security_high_pressure: 'I stay calm and coordinate effectively.',
+          security_unsafe_report: '',
         },
         attachments: [attachment],
         privacy_policy_accepted: true,
@@ -900,7 +898,7 @@ test('Security application end-to-end API flow: upload proof, submit conditional
     });
     assert.equal(badSubmit.status, 400);
 
-    // 3. Submit full valid Security application with Yes allergies & No inquiries
+    // 3. Submit full valid Security application with the 3 exact required Security prompts
     const goodSubmit = await fetch(`${baseUrl}/api/public/applications/team`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -916,12 +914,10 @@ test('Security application end-to-end API flow: upload proof, submit conditional
         emergency_contact_relationship: 'Parent / Guardian',
         experience: 'Event coordination marshal',
         answers: {
-          security_why_join: 'Ready to maintain protocol excellence.',
-          security_difference: 'Attentive and calm.',
-          security_negligent_teammate: 'Discuss privately and ensure coverage.',
-          security_allergies_has: 'Yes',
-          security_allergies_details: 'Mild dust sensitivity',
-          security_additional_info_has: 'No',
+          security_why_team: 'Ready to maintain protocol excellence and keep delegates safe.',
+          security_high_pressure: 'I stay attentive, calm, and communicate clear next steps.',
+          security_unsafe_report:
+            'Ensure the delegate is moved to a safe space, listen carefully without judgment, document what was shared, and immediately escalate confidentially to Security leadership.',
         },
         attachments: [attachment],
         privacy_policy_accepted: true,
@@ -933,7 +929,7 @@ test('Security application end-to-end API flow: upload proof, submit conditional
     assert.equal(submitJson.ok, true);
     assert.ok(submitJson.application_code.startsWith('LM-'));
 
-    // 4. Verify Admin list returns Security answers, normalized phones, emergency relationship, medical disclosure, and attachment
+    // 4. Verify Admin list returns Security answers, normalized phones, emergency relationship, and attachment
     const adminList = await fetch(`${baseUrl}/api/applications`, {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
@@ -941,6 +937,7 @@ test('Security application end-to-end API flow: upload proof, submit conditional
     const listJson = (await adminList.json()) as {
       applications: Array<{
         id: string;
+        application_type: 'security';
         phone: string;
         emergency_phone: string;
         emergency_contact_relationship: string | null;
@@ -955,9 +952,23 @@ test('Security application end-to-end API flow: upload proof, submit conditional
     assert.equal(saved.phone, '+966501112233');
     assert.equal(saved.emergency_phone, '+966509998877');
     assert.equal(saved.emergency_contact_relationship, 'Parent / Guardian');
-    assert.equal(saved.medical_has_conditions, true);
-    assert.equal(saved.medical_details, 'Mild dust sensitivity');
-    assert.equal(saved.answers.security_allergies_has, 'Yes');
+    assert.equal(
+      saved.answers.security_why_team,
+      'Ready to maintain protocol excellence and keep delegates safe.'
+    );
+    assert.equal(
+      saved.answers.security_high_pressure,
+      'I stay attentive, calm, and communicate clear next steps.'
+    );
+    assert.equal(
+      saved.answers.security_unsafe_report,
+      'Ensure the delegate is moved to a safe space, listen carefully without judgment, document what was shared, and immediately escalate confidentially to Security leadership.'
+    );
+    const adminReviewAnswers = formatApplicationAnswersForReview(saved, { includeMedical: true });
+    assert.deepEqual(
+      adminReviewAnswers.map((a) => a.numberLabel),
+      ['Q1', 'Q2', 'Q3']
+    );
     assert.equal(saved.attachments[0].file_name, 'marshal-cert.png');
 
     // 5. Verify private attachment isolation & authorized preview/download
@@ -1762,5 +1773,409 @@ test('AdminPortal places Download All Registered Members button strictly in Supe
   assert.ok(downloadBtnIdx < accountsTabIdx);
   assert.equal(adminPortalSrc.indexOf('Download All Registered Members', downloadBtnIdx + 1), -1);
 });
+
+test('GET /api/applications medical visibility: Super Admin, Admin, scoped Heads & Co-Heads see own-dept medical; other depts/HR/EB/Staff isolated', async () => {
+  const { setPoolForTests } = await import('./db/pool.ts');
+  const { resetMigrationCacheForTests } = await import('./db/migrate.ts');
+  const { default: vercelHandler } = await import('../../api/index.ts');
+  resetMigrationCacheForTests();
+
+  const superId = '11111111-1111-4111-8111-111111111111';
+  const adminId = '22222222-2222-4222-8222-222222222222';
+  const secHeadId = '33333333-3333-4333-8333-333333333333';
+  const mediaCoHeadId = '44444444-4444-4444-8444-444444444444';
+  const hrHeadId = '55555555-5555-4555-8555-555555555555';
+  const ebMemberId = '66666666-6666-4666-8666-666666666666';
+  const staffId = '77777777-7777-4777-8777-777777777777';
+
+  const tokens = {
+    super: 'med-super-token',
+    admin: 'med-admin-token',
+    secHead: 'med-sechead-token',
+    mediaCoHead: 'med-mediacohead-token',
+    hrHead: 'med-hrhead-token',
+    ebMember: 'med-ebmember-token',
+    staff: 'med-staff-token',
+  };
+
+  const authSessions = new Map<string, string>([
+    [hashOpaqueToken(tokens.super), superId],
+    [hashOpaqueToken(tokens.admin), adminId],
+    [hashOpaqueToken(tokens.secHead), secHeadId],
+    [hashOpaqueToken(tokens.mediaCoHead), mediaCoHeadId],
+    [hashOpaqueToken(tokens.hrHead), hrHeadId],
+    [hashOpaqueToken(tokens.ebMember), ebMemberId],
+    [hashOpaqueToken(tokens.staff), staffId],
+  ]);
+
+  const profiles = new Map<string, Record<string, unknown>>([
+    [
+      superId,
+      {
+        user_id: superId,
+        email: 'super@lismun.org',
+        full_name: 'Super Admin',
+        role: 'super_admin',
+        department_id: null,
+        department_slug: null,
+        department_name: null,
+        title: 'Secretary General',
+        division: null,
+        gender: null,
+        phone: null,
+        is_active: true,
+        eb_rank: null,
+        eb_permissions: {},
+        permissions: {},
+        reporting_head_id: null,
+        banned_until: null,
+      },
+    ],
+    [
+      adminId,
+      {
+        user_id: adminId,
+        email: 'admin@lismun.org',
+        full_name: 'Admin User',
+        role: 'admin',
+        department_id: null,
+        department_slug: null,
+        department_name: null,
+        title: 'Admin',
+        division: null,
+        gender: null,
+        phone: null,
+        is_active: true,
+        eb_rank: null,
+        eb_permissions: {},
+        permissions: {},
+        reporting_head_id: null,
+        banned_until: null,
+      },
+    ],
+    [
+      secHeadId,
+      {
+        user_id: secHeadId,
+        email: 'sec-head@lismun.org',
+        full_name: 'Security Head Boys',
+        role: 'department_head',
+        department_id: 'd-sec',
+        department_slug: 'security',
+        department_name: 'Security & Protocol',
+        title: 'Security Head',
+        division: 'male',
+        gender: 'male',
+        phone: null,
+        is_active: true,
+        eb_rank: 'head',
+        eb_permissions: { manage_department: true },
+        permissions: {},
+        reporting_head_id: null,
+        banned_until: null,
+      },
+    ],
+    [
+      mediaCoHeadId,
+      {
+        user_id: mediaCoHeadId,
+        email: 'media-co@lismun.org',
+        full_name: 'Media Co-Head Girls',
+        role: 'executive_board',
+        department_id: 'd-med',
+        department_slug: 'media_press',
+        department_name: 'Media & Press',
+        title: 'Media Co-Head',
+        division: 'female',
+        gender: 'female',
+        phone: null,
+        is_active: true,
+        eb_rank: 'co_head',
+        eb_permissions: { manage_department: true },
+        permissions: { 'applications.view_confidential': false }, // stale DB override should not block Co-Head
+        reporting_head_id: null,
+        banned_until: null,
+      },
+    ],
+    [
+      hrHeadId,
+      {
+        user_id: hrHeadId,
+        email: 'hr@lismun.org',
+        full_name: 'HR Head',
+        role: 'department_head',
+        department_id: 'd-hr',
+        department_slug: 'hr',
+        department_name: 'Human Resources',
+        title: 'HR Head',
+        division: null,
+        gender: null,
+        phone: null,
+        is_active: true,
+        eb_rank: 'head',
+        eb_permissions: { manage_department: true },
+        permissions: {},
+        reporting_head_id: null,
+        banned_until: null,
+      },
+    ],
+    [
+      ebMemberId,
+      {
+        user_id: ebMemberId,
+        email: 'designer@lismun.org',
+        full_name: 'Design Member',
+        role: 'executive_board',
+        department_id: 'd-sec',
+        department_slug: 'security',
+        department_name: 'Security & Protocol',
+        title: 'Designer',
+        division: 'male',
+        gender: 'male',
+        phone: null,
+        is_active: true,
+        eb_rank: 'designer',
+        eb_permissions: {},
+        permissions: {},
+        reporting_head_id: null,
+        banned_until: null,
+      },
+    ],
+    [
+      staffId,
+      {
+        user_id: staffId,
+        email: 'staff@lismun.org',
+        full_name: 'Security Staff',
+        role: 'staff',
+        department_id: 'd-sec',
+        department_slug: 'security',
+        department_name: 'Security & Protocol',
+        title: 'Officer',
+        division: 'male',
+        gender: 'male',
+        phone: null,
+        is_active: true,
+        eb_rank: null,
+        eb_permissions: {},
+        permissions: {},
+        reporting_head_id: null,
+        banned_until: null,
+      },
+    ],
+  ]);
+
+  const appsDb = [
+    {
+      id: 'app-sec-male-1',
+      application_code: 'LM-SEC-101',
+      application_type: 'security',
+      department_id: 'd-sec',
+      department_slug: 'security',
+      applicant_name: 'Omar Khalid',
+      email: 'omar@example.com',
+      gender: 'male',
+      status: 'pending',
+      answers: { security_why_team: 'Safety first' },
+      attachments: [],
+      decision_by: adminId,
+      decision_by_name: 'Admin User',
+      admin_decision_notes: 'Internal admin note',
+      review_notes: 'Admin review note',
+      medical_has_conditions: true,
+      medical_details: 'Mild asthma — carries inhaler',
+    },
+    {
+      id: 'app-sec-male-2',
+      application_code: 'LM-SEC-102',
+      application_type: 'security',
+      department_id: 'd-sec',
+      department_slug: 'security',
+      applicant_name: 'Yusuf Tariq',
+      email: 'yusuf@example.com',
+      gender: 'male',
+      status: 'accepted',
+      answers: { security_why_team: 'Calm under pressure' },
+      attachments: [],
+      decision_by: null,
+      decision_by_name: null,
+      admin_decision_notes: null,
+      review_notes: null,
+      medical_has_conditions: false,
+      medical_details: '',
+    },
+    {
+      id: 'app-media-female-1',
+      application_code: 'LM-MED-201',
+      application_type: 'media',
+      department_id: 'd-med',
+      department_slug: 'media_press',
+      applicant_name: 'Lina Mansour',
+      email: 'lina@example.com',
+      gender: 'female',
+      status: 'pending',
+      answers: {
+        media_why_you: 'Experienced conference photographer.',
+        media_medical_concerns: 'Severe peanut allergy (EpiPen)',
+      },
+      attachments: [],
+      decision_by: null,
+      decision_by_name: null,
+      admin_decision_notes: null,
+      review_notes: null,
+      medical_has_conditions: true,
+      medical_details: 'Severe peanut allergy (EpiPen)',
+    },
+  ];
+
+  const mockPool = {
+    async query(sql: string, params: unknown[] = []) {
+      const q = sql.replace(/\s+/g, ' ').trim();
+      if (q.startsWith('SELECT user_id FROM sessions')) {
+        const uid = authSessions.get(String(params[0]));
+        return { rows: uid ? [{ user_id: uid }] : [] };
+      }
+      if (q.includes('FROM profiles p JOIN users u ON u.id = p.user_id')) {
+        const p = profiles.get(String(params[0]));
+        return { rows: p ? [p] : [] };
+      }
+      if (q.startsWith('SELECT id, slug, name, description, is_sectioned')) {
+        return {
+          rows: [
+            { id: 'd-sec', slug: 'security', name: 'Security & Protocol', description: '', is_sectioned: true, has_public_intake: true, registration_open: true, updated_at: new Date().toISOString() },
+            { id: 'd-med', slug: 'media_press', name: 'Media & Press', description: '', is_sectioned: true, has_public_intake: true, registration_open: true, updated_at: new Date().toISOString() },
+            { id: 'd-hr', slug: 'hr', name: 'Human Resources', description: '', is_sectioned: false, has_public_intake: false, registration_open: true, updated_at: new Date().toISOString() },
+          ],
+        };
+      }
+      if (q.includes('FROM applications a')) {
+        const includesJoin = q.includes('LEFT JOIN application_medical m');
+        return {
+          rows: appsDb.map((a) => {
+            if (includesJoin) return { ...a };
+            const { medical_has_conditions: _f, medical_details: _d, ...noMed } = a;
+            return noMed;
+          }),
+        };
+      }
+      if (q.startsWith('SELECT * FROM applications WHERE id = $1')) {
+        const found = appsDb.find((a) => a.id === params[0]);
+        return { rows: found ? [found] : [] };
+      }
+      return { rows: [] };
+    },
+    async connect() {
+      return {
+        query: (sql: string, params?: unknown[]) => mockPool.query(sql, params),
+        release: () => {},
+      };
+    },
+  };
+
+  const prevDbUrl = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = 'postgres://mock-for-unit-test';
+  setPoolForTests(mockPool as unknown as import('pg').Pool);
+
+  const server = http.createServer((req, res) => {
+    void vercelHandler(req, res);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  try {
+    const addr = server.address();
+    assert.ok(addr && typeof addr === 'object');
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    // 1. Super Admin & Admin see all applications with medical fields intact
+    for (const token of [tokens.super, tokens.admin]) {
+      const res = await fetch(`${baseUrl}/api/applications`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      assert.equal(res.status, 200);
+      const body = (await res.json()) as { applications: Array<Record<string, unknown>> };
+      assert.equal(body.applications.length, 3);
+      assert.equal(body.applications[0].medical_details, 'Mild asthma — carries inhaler');
+      assert.equal(body.applications[2].medical_details, 'Severe peanut allergy (EpiPen)');
+    }
+
+    // 2. Security Head (Boys) sees ONLY Security Boys applicants + their medical disclosures (never Media/Girls), and Admin notes remain stripped
+    const secRes = await fetch(`${baseUrl}/api/applications`, {
+      headers: { Authorization: `Bearer ${tokens.secHead}` },
+    });
+    assert.equal(secRes.status, 200);
+    const secBody = (await secRes.json()) as { applications: Array<Record<string, unknown>> };
+    assert.deepEqual(
+      secBody.applications.map((a) => a.id),
+      ['app-sec-male-1', 'app-sec-male-2']
+    );
+    assert.equal(secBody.applications[0].medical_has_conditions, true);
+    assert.equal(secBody.applications[0].medical_details, 'Mild asthma — carries inhaler');
+    assert.equal(secBody.applications[0].admin_decision_notes, null);
+    assert.equal(secBody.applications[0].decision_by_name, null);
+    assert.equal(secBody.applications[1].medical_has_conditions, false);
+    assert.equal(secBody.applications[1].medical_details, '');
+
+    // 3. Media Co-Head (Girls) sees ONLY Media Girls applicants + medical info (even media_medical_concerns), never Security
+    const mediaRes = await fetch(`${baseUrl}/api/applications`, {
+      headers: { Authorization: `Bearer ${tokens.mediaCoHead}` },
+    });
+    assert.equal(mediaRes.status, 200);
+    const mediaBody = (await mediaRes.json()) as {
+      applications: Array<{ id: string; medical_has_conditions: boolean; medical_details: string; answers: Record<string, string> }>;
+    };
+    assert.deepEqual(mediaBody.applications.map((a) => a.id), ['app-media-female-1']);
+    assert.equal(mediaBody.applications[0].medical_has_conditions, true);
+    assert.equal(mediaBody.applications[0].medical_details, 'Severe peanut allergy (EpiPen)');
+    assert.equal(mediaBody.applications[0].answers.media_medical_concerns, 'Severe peanut allergy (EpiPen)');
+
+    // 4. Head cannot finalize decisions (Stage 2 Admin-only)
+    const secDecisionAttempt = await fetch(`${baseUrl}/api/applications/app-sec-male-1/decision`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokens.secHead}`,
+      },
+      body: JSON.stringify({ status: 'accepted' }),
+    });
+    assert.equal(secDecisionAttempt.status, 403);
+
+    // 5. Cross-dept HR Head gets accepted roster with strictly ZERO medical fields
+    const hrRes = await fetch(`${baseUrl}/api/applications?scope=hr_roster`, {
+      headers: { Authorization: `Bearer ${tokens.hrHead}` },
+    });
+    assert.equal(hrRes.status, 200);
+    const hrBody = (await hrRes.json()) as { applications: Array<Record<string, unknown>> };
+    for (const row of hrBody.applications) {
+      assert.equal('medical_has_conditions' in row, false);
+      assert.equal('medical_details' in row, false);
+      assert.equal('media_medical_concerns' in (row.answers as Record<string, unknown>), false);
+    }
+
+    // 6. Ordinary EB member & Staff are completely blocked (403)
+    for (const token of [tokens.ebMember, tokens.staff]) {
+      const blocked = await fetch(`${baseUrl}/api/applications`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      assert.equal(blocked.status, 403);
+    }
+
+    // 7. Unauthenticated caller is blocked (401)
+    const unauth = await fetch(`${baseUrl}/api/applications`);
+    assert.equal(unauth.status, 401);
+
+    // 8. HeadPortal UI renders medical block with Not provided fallback
+    const headPortalSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/portals/HeadPortal.tsx'), 'utf8');
+    assert.equal(headPortalSrc.includes('formatMedicalDisclosureSummary'), true);
+    assert.equal(headPortalSrc.includes('Medical Conditions &amp; Disclosures'), true);
+    assert.equal(headPortalSrc.includes('includeMedical: canViewMedical'), true);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    setPoolForTests(null);
+    resetMigrationCacheForTests();
+    if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDbUrl;
+  }
+});
+
 
 

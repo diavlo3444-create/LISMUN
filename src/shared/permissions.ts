@@ -283,6 +283,7 @@ export const DEPARTMENT_HEAD_DEFAULT_PERMISSIONS: Partial<Record<PermissionKey, 
   'overview.view': true,
   'applications.view': true,
   'applications.recommend': true,
+  'applications.view_confidential': true,
   'departments.view': true,
   'departments.manage_records': true,
   'roles.view': true,
@@ -467,7 +468,6 @@ export function resolveUserPermissions(
     out['applications.override'] = false;
     out['applications.spoof'] = false;
     out['applications.delete'] = false;
-    out['applications.view_confidential'] = false;
     out['qr.reset_all'] = false;
 
     const dept = canonicalDepartmentForStorage(user.department_slug);
@@ -476,6 +476,9 @@ export function resolveUserPermissions(
       out['applications.view'] = false;
       out['applications.recommend'] = false;
     }
+    const canViewDepartmentMedical =
+      isEbHeadActor(user) && (hasIntakeScope || dept === 'dcc');
+    out['applications.view_confidential'] = canViewDepartmentMedical;
     if (isHrActor(user, departments)) {
       out['emails.dashboard'] = true;
       out['emails.send_bulk'] = true;
@@ -575,7 +578,21 @@ export function canHeadAccessApplication(
   return { scopeMatch: true, editable: isPending };
 }
 
-export function redactApplicationForHead(app: ConferenceApplication): ConferenceApplication {
+export function redactApplicationForHead(
+  app: ConferenceApplication,
+  options: { includeMedical?: boolean } = {}
+): ConferenceApplication {
+  const includeMedical = Boolean(options.includeMedical);
+  if (includeMedical) {
+    return {
+      ...app,
+      decision_by: null,
+      decision_by_name: null,
+      decision_at: null,
+      admin_decision_notes: null,
+      review_notes: null,
+    };
+  }
   const {
     medical_has_conditions: _medFlag,
     medical_details: _medDetails,

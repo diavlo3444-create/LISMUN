@@ -14,6 +14,8 @@ import { useToast, StatusLabel } from '../client/components/UiPrimitives';
 import {
   ALL_PERMISSION_KEYS,
   SUPER_ADMIN_ONLY_KEYS,
+  canonicalDepartmentForStorage,
+  isEbHeadActor,
   isSectionedDepartment,
   resolveUserPermissions,
 } from '../shared/permissions';
@@ -78,12 +80,14 @@ function roleBaseline(
   role: EditableRole,
   departmentSlug: string,
   gender: GenderSection | null,
-  departments: DepartmentRecord[]
+  departments: DepartmentRecord[],
+  ebRank: AccountDraft['ebRank']
 ): Record<PermissionKey, boolean> {
   return resolveUserPermissions(
     {
       ...account,
       role,
+      eb_rank: role === 'executive_board' ? ebRank : null,
       department_slug: departmentSlug || null,
       department_id: departments.find((d) => d.slug === departmentSlug)?.id ?? null,
       gender,
@@ -161,18 +165,20 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   const changeRole = (role: EditableRole) => {
     if (!editing || !draft) return;
     const departmentSlug = role === 'admin' ? '' : draft.departmentSlug;
+    const nextEbRank = role === 'executive_board' ? draft.ebRank : 'member';
     const baseline = roleBaseline(
       editing,
       role,
       departmentSlug,
       draft.gender || null,
-      departments
+      departments,
+      nextEbRank
     );
     updateDraft({
       role,
       departmentSlug,
       permissions: { ...baseline },
-      ebRank: role === 'executive_board' ? draft.ebRank : 'member',
+      ebRank: nextEbRank,
     });
   };
 
@@ -518,7 +524,30 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                 <select
                   value={draft.departmentSlug}
                   disabled={draft.role === 'admin'}
-                  onChange={(event) => updateDraft({ departmentSlug: event.target.value })}
+                  onChange={(event) => {
+                    const nextDept = event.target.value;
+                    const canon = canonicalDepartmentForStorage(nextDept);
+                    const canMed =
+                      draft.role === 'department_head' ||
+                      (draft.role === 'executive_board' &&
+                        isEbHeadActor({
+                          role: draft.role,
+                          eb_rank: draft.ebRank,
+                          eb_permissions: editing?.eb_permissions || {},
+                          title: draft.title,
+                          permissions: draft.permissions,
+                        }));
+                    const viewConf =
+                      Boolean(canMed) &&
+                      (['media_press', 'security', 'volunteers', 'dcc'].includes(canon));
+                    updateDraft({
+                      departmentSlug: nextDept,
+                      permissions: {
+                        ...draft.permissions,
+                        'applications.view_confidential': viewConf,
+                      },
+                    });
+                  }}
                   className="portal-select mt-1.5 disabled:opacity-45"
                 >
                   <option value="">Select department</option>
@@ -542,7 +571,24 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               {draft.role === 'executive_board' && (
                 <label className="text-xs text-[#b8c8dc]">
                   Executive Board rank
-                  <select value={draft.ebRank} onChange={(event) => updateDraft({ ebRank: event.target.value as AccountDraft['ebRank'] })} className="portal-select mt-1.5">
+                  <select
+                    value={draft.ebRank}
+                    onChange={(event) => {
+                      const nextRank = event.target.value as AccountDraft['ebRank'];
+                      const canon = canonicalDepartmentForStorage(draft.departmentSlug);
+                      const isHeadRank = nextRank === 'head' || nextRank === 'co_head';
+                      updateDraft({
+                        ebRank: nextRank,
+                        permissions: {
+                          ...draft.permissions,
+                          'applications.view_confidential':
+                            isHeadRank &&
+                            ['media_press', 'security', 'volunteers', 'dcc'].includes(canon),
+                        },
+                      });
+                    }}
+                    className="portal-select mt-1.5"
+                  >
                     <option value="head">Head</option>
                     <option value="co_head">Co-Head</option>
                     <option value="member">Member</option>

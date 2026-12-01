@@ -21,6 +21,7 @@ import {
   SECURITY_QUESTIONS,
   VOLUNTEER_QUESTIONS,
   formatApplicationAnswersForReview,
+  formatMedicalDisclosureSummary,
   validateChairIntakePayload,
   validateTeamIntakePayload,
   wordCount,
@@ -139,7 +140,7 @@ test('RBAC: 48 permission keys and 5 super-admin-only keys stripped for non-supe
   }
 });
 
-test('Portal & Scanner isolation: non-security heads/EB/staff never get qr.scan or security portal', () => {
+test('Portal & Scanner isolation: non-security heads/EB/staff never get qr.scan or admin review permissions', () => {
   const volunteerHead = makeUser({
     role: 'department_head',
     department_slug: 'volunteers',
@@ -148,9 +149,40 @@ test('Portal & Scanner isolation: non-security heads/EB/staff never get qr.scan 
   const volunteerPerms = resolveUserPermissions(volunteerHead);
   assert.equal(volunteerPerms['qr.scan'], false);
   assert.equal(volunteerPerms['applications.review'], false);
-  assert.equal(volunteerPerms['applications.view_confidential'], false);
+  assert.equal(volunteerPerms['applications.override'], false);
+  assert.equal(volunteerPerms['applications.spoof'], false);
+  assert.equal(volunteerPerms['applications.delete'], false);
+  assert.equal(volunteerPerms['applications.view_confidential'], true);
   assert.equal(canAccessPortal(volunteerHead, 'security'), false);
   assert.equal(canAccessPortal(volunteerHead, 'head'), true);
+
+  // Co-Head (executive_board with co_head rank) in intake dept also receives scoped medical visibility only
+  const secCoHead = makeUser({
+    role: 'executive_board',
+    eb_rank: 'co_head',
+    department_slug: 'security',
+    gender: 'male',
+    permissions: { 'applications.view_confidential': false }, // stale saved flag cannot block authorized Co-Head
+  });
+  const secCoHeadPerms = resolveUserPermissions(secCoHead);
+  assert.equal(secCoHeadPerms['applications.view_confidential'], true);
+  assert.equal(secCoHeadPerms['applications.review'], false);
+  assert.equal(secCoHeadPerms['applications.delete'], false);
+
+  // Ordinary EB members (designer/marketing/member), HR Heads, non-intake Heads, and Staff never get applications.view_confidential
+  const ordinaryEb = makeUser({
+    role: 'executive_board',
+    eb_rank: 'member',
+    department_slug: 'security',
+    gender: 'male',
+  });
+  assert.equal(resolveUserPermissions(ordinaryEb)['applications.view_confidential'], false);
+
+  const hrHead = makeUser({
+    role: 'department_head',
+    department_slug: 'hr',
+  });
+  assert.equal(resolveUserPermissions(hrHead)['applications.view_confidential'], false);
 
   const securityStaff = makeUser({
     role: 'staff',
@@ -158,6 +190,7 @@ test('Portal & Scanner isolation: non-security heads/EB/staff never get qr.scan 
     gender: 'male',
   });
   assert.equal(resolveUserPermissions(securityStaff)['qr.scan'], true);
+  assert.equal(resolveUserPermissions(securityStaff)['applications.view_confidential'], false);
   assert.equal(canAccessPortal(securityStaff, 'security'), true);
 });
 
@@ -204,26 +237,59 @@ test('Head Stage 1 pending-only isolation, gender/department scoping, and media_
   );
 });
 
-test('redactApplicationForHead strips medical & admin Stage 2 attribution including media_medical_concerns', () => {
-  const redacted = redactApplicationForHead(
-    makeApplication({
-      application_type: 'media',
-      answers: {
-        media_why_you: 'Answer text',
-        media_medical_concerns: 'Asthma inhaler required',
-      },
-    })
-  );
-  assert.equal('medical_has_conditions' in redacted, false);
-  assert.equal('medical_details' in redacted, false);
-  assert.equal('media_medical_concerns' in redacted.answers, false);
-  assert.equal(redacted.answers.media_why_you, 'Answer text');
-  assert.equal(redacted.decision_by, null);
-  assert.equal(redacted.decision_by_name, null);
-  assert.equal(redacted.admin_decision_notes, null);
-  assert.equal(redacted.review_notes, null);
+test('redactApplicationForHead strips medical by default, preserves when authorized, and formats Not provided fallback', () => {
+  const sampleMediaApp = makeApplication({
+    application_type: 'media',
+    medical_has_conditions: true,
+    medical_details: 'Asthma inhaler required',
+    answers: {
+      media_why_you: 'Answer text',
+      media_medical_concerns: 'Asthma inhaler required',
+    },
+  });
 
-  const headFormatted = formatApplicationAnswersForReview(
+  // Fail-closed default redaction strips medical & Stage 2 Admin attribution
+  const redactedDefault = redactApplicationForHead(sampleMediaApp);
+  assert.equal('medical_has_conditions' in redactedDefault, false);
+  assert.equal('medical_details' in redactedDefault, false);
+  assert.equal('media_medical_concerns' in redactedDefault.answers, false);
+  assert.equal(redactedDefault.answers.media_why_you, 'Answer text');
+  assert.equal(redactedDefault.decision_by, null);
+  assert.equal(redactedDefault.decision_by_name, null);
+  assert.equal(redactedDefault.admin_decision_notes, null);
+  assert.equal(redactedDefault.review_notes, null);
+
+  // Authorized Head redaction preserves medical fields while still stripping Stage 2 Admin attribution
+  const redactedWithMedical = redactApplicationForHead(sampleMediaApp, { includeMedical: true });
+  assert.equal(redactedWithMedical.medical_has_conditions, true);
+  assert.equal(redactedWithMedical.medical_details, 'Asthma inhaler required');
+  assert.equal(redactedWithMedical.answers.media_medical_concerns, 'Asthma inhaler required');
+  assert.equal(redactedWithMedical.decision_by, null);
+  assert.equal(redactedWithMedical.decision_by_name, null);
+  assert.equal(redactedWithMedical.admin_decision_notes, null);
+  assert.equal(redactedWithMedical.review_notes, null);
+
+  assert.deepEqual(formatMedicalDisclosureSummary(redactedWithMedical), {
+    hasConditions: true,
+    details: 'Asthma inhaler required',
+    displayText: 'Yes — Asthma inhaler required',
+  });
+  assert.deepEqual(
+    formatMedicalDisclosureSummary(
+      makeApplication({
+        medical_has_conditions: false,
+        medical_details: '',
+        answers: { media_medical_concerns: 'N/A' },
+      })
+    ),
+    {
+      hasConditions: false,
+      details: '',
+      displayText: 'Not provided',
+    }
+  );
+
+  const headWithoutMedical = formatApplicationAnswersForReview(
     makeApplication({
       application_type: 'media',
       answers: {
@@ -233,9 +299,9 @@ test('redactApplicationForHead strips medical & admin Stage 2 attribution includ
     }),
     { includeMedical: false }
   );
-  assert.equal(headFormatted.some((x) => x.id === 'media_medical_concerns'), false);
+  assert.equal(headWithoutMedical.some((x) => x.id === 'media_medical_concerns'), false);
 
-  const adminFormatted = formatApplicationAnswersForReview(
+  const authorizedHeadFormatted = formatApplicationAnswersForReview(
     makeApplication({
       application_type: 'media',
       answers: {
@@ -245,7 +311,7 @@ test('redactApplicationForHead strips medical & admin Stage 2 attribution includ
     }),
     { includeMedical: true }
   );
-  assert.equal(adminFormatted.some((x) => x.id === 'media_medical_concerns'), true);
+  assert.equal(authorizedHeadFormatted.some((x) => x.id === 'media_medical_concerns'), true);
 });
 
 test('Stealth spoof helpers, shift overlap detector, email sanitizer & template substitution', () => {
@@ -288,22 +354,29 @@ test('Stealth spoof helpers, shift overlap detector, email sanitizer & template 
   assert.equal(replacedBody.includes('0123456789abcdef'), false);
 });
 
-test('Security intake validation: Personal (1-6), Experience (7-8), Written (9-11), Conditional Yes/No (12-13), and Review Formatting', () => {
+test('Security intake validation: Personal Info, 3 Required Written Prompts (1-3), and Review Formatting', () => {
   assert.equal(wordCount('  hello   world  '), 2);
-  assert.equal(SECURITY_QUESTIONS.length, 5);
+  assert.equal(SECURITY_QUESTIONS.length, 3);
   assert.deepEqual(
     SECURITY_QUESTIONS.map((q) => q.id),
+    ['security_why_team', 'security_high_pressure', 'security_unsafe_report']
+  );
+  assert.deepEqual(
+    SECURITY_QUESTIONS.map((q) => q.number),
+    [1, 2, 3]
+  );
+  assert.deepEqual(
+    SECURITY_QUESTIONS.map((q) => q.label),
     [
-      'security_why_join',
-      'security_difference',
-      'security_negligent_teammate',
-      'security_allergies_has',
-      'security_additional_info_has',
+      'Why do you want to be part of the LIS MUN Security Team?',
+      'How do you usually handle high pressure situations?',
+      'If a delegate reports that someone is making them feel unsafe, but there’s no clear evidence. What would you do?',
     ]
   );
+  assert.ok(SECURITY_QUESTIONS.every((q) => q.kind === 'textarea' && q.minWords >= 1));
 
-  // Missing allergy/inquiry details when Yes is selected must fail; missing birth_date is allowed for Security
-  const invalidYesWithoutDetails = validateTeamIntakePayload({
+  // Missing or blank answers for any of the 3 required Security questions must fail; missing birth_date is allowed for Security
+  const missingSecurityAnswers = validateTeamIntakePayload({
     track: 'security',
     gender: 'male',
     applicant_name: 'Tariq Al-Otaibi',
@@ -312,27 +385,25 @@ test('Security intake validation: Personal (1-6), Experience (7-8), Written (9-1
     institution: 'Leadership International School',
     phone: '+966501234567',
     emergency_phone: '+966507654321',
+    emergency_contact_relationship: 'Parent / Guardian',
     experience: 'Served on event safety crew for two summits.',
     answers: {
-      security_why_join: 'Committed to maintaining calm protocol and venue safety.',
-      security_difference: 'Strong communication and punctual discipline.',
-      security_negligent_teammate: 'Speak privately first, cover post gaps, escalate if repeated.',
-      security_allergies_has: 'Yes',
-      security_allergies_details: '',
-      security_additional_info_has: 'Yes',
-      security_additional_info_details: '',
+      security_why_team: 'Committed to maintaining calm protocol and venue safety.',
+      security_high_pressure: '   ',
+      security_unsafe_report: '',
     },
     privacy_policy_accepted: false,
     terms_accepted: true,
   });
-  assert.equal(invalidYesWithoutDetails.valid, false);
-  assert.ok(invalidYesWithoutDetails.errors.security_allergies_details);
-  assert.ok(invalidYesWithoutDetails.errors.security_additional_info_details);
-  assert.ok(invalidYesWithoutDetails.errors.privacy_policy_accepted);
-  assert.equal(invalidYesWithoutDetails.errors.birth_date, undefined);
+  assert.equal(missingSecurityAnswers.valid, false);
+  assert.equal(missingSecurityAnswers.errors.security_why_team, undefined);
+  assert.ok(missingSecurityAnswers.errors.security_high_pressure);
+  assert.ok(missingSecurityAnswers.errors.security_unsafe_report);
+  assert.ok(missingSecurityAnswers.errors.privacy_policy_accepted);
+  assert.equal(missingSecurityAnswers.errors.birth_date, undefined);
 
-  // Selecting No for Q12 and Q13 passes without detail text
-  const validNoDetails = validateTeamIntakePayload({
+  // Providing all 3 Security answers passes validation
+  const validSecurity = validateTeamIntakePayload({
     track: 'security',
     gender: 'male',
     applicant_name: 'Tariq Al-Otaibi',
@@ -344,19 +415,43 @@ test('Security intake validation: Personal (1-6), Experience (7-8), Written (9-1
     emergency_contact_relationship: 'Parent / Guardian',
     experience: 'None',
     answers: {
-      security_why_join: 'Committed to maintaining calm protocol and venue safety.',
-      security_difference: 'Strong communication and punctual discipline.',
-      security_negligent_teammate: 'Speak privately first, cover post gaps, escalate if repeated.',
-      security_allergies_has: 'No',
-      security_additional_info_has: 'No',
+      security_why_team: 'Committed to maintaining calm protocol and venue safety.',
+      security_high_pressure: 'I stay composed, prioritize safety, and communicate clearly.',
+      security_unsafe_report:
+        'Listen respectfully to the delegate, ensure they feel safe immediately, document their concern, and escalate confidentially to the Head of Security and Secretariat.',
     },
     privacy_policy_accepted: true,
     terms_accepted: true,
   });
-  assert.equal(validNoDetails.valid, true);
+  assert.equal(validSecurity.valid, true);
 
-  // Selecting Yes with detail text passes and merges cleanly in formatApplicationAnswersForReview
-  const formatted = formatApplicationAnswersForReview(
+  // Admin review formatting renders Q1-Q3 in exact order for new submissions
+  const formattedCurrent = formatApplicationAnswersForReview(
+    makeApplication({
+      application_type: 'security',
+      answers: {
+        security_why_team: 'Committed to maintaining calm protocol and venue safety.',
+        security_high_pressure: 'I stay composed and coordinate with teammates.',
+        security_unsafe_report: 'Move the delegate to a safe area, listen, and escalate to senior leadership.',
+      },
+    }),
+    { includeMedical: true }
+  );
+  assert.deepEqual(
+    formattedCurrent.map((item) => item.numberLabel),
+    ['Q1', 'Q2', 'Q3']
+  );
+  assert.deepEqual(
+    formattedCurrent.map((item) => item.questionLabel),
+    [
+      'Why do you want to be part of the LIS MUN Security Team?',
+      'How do you usually handle high pressure situations?',
+      'If a delegate reports that someone is making them feel unsafe, but there’s no clear evidence. What would you do?',
+    ]
+  );
+
+  // Legacy Security records remain readable in Admin review formatting
+  const formattedLegacy = formatApplicationAnswersForReview(
     makeApplication({
       application_type: 'security',
       answers: {
@@ -371,11 +466,10 @@ test('Security intake validation: Personal (1-6), Experience (7-8), Written (9-1
     }),
     { includeMedical: true }
   );
-  const q12 = formatted.find((x) => x.id === 'security_allergies_has');
-  assert.equal(q12?.numberLabel, 'Q12');
-  assert.equal(q12?.answerText, 'Yes — Peanut allergy');
-  assert.equal(formatted.some((x) => x.id === 'security_allergies_details'), false);
-  assert.equal(formatted.some((x) => x.id === 'security_emergency'), true);
+  const legacyAllergy = formattedLegacy.find((x) => x.id === 'security_allergies_has');
+  assert.equal(legacyAllergy?.answerText, 'Yes — Peanut allergy');
+  assert.equal(formattedLegacy.some((x) => x.id === 'security_allergies_details'), false);
+  assert.equal(formattedLegacy.some((x) => x.id === 'security_emergency'), true);
 });
 
 test('Failed email deduplication excludes sent/manually-confirmed items & builds Gmail compose URL', () => {
