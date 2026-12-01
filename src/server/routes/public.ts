@@ -43,6 +43,21 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MiB practical Postgres BYTEA cap
 
+const EMERGENCY_RELATIONSHIP_DB_VALUES: Record<string, string> = {
+  'Parent / Guardian': 'parent_guardian',
+  'Sibling': 'sibling',
+  'Grandparent': 'grandparent',
+  'Aunt / Uncle': 'aunt_uncle',
+  'Other Relative': 'other_relative',
+  'Other': 'other',
+};
+
+function normalizeEmergencyRelationship(value: unknown): string | null {
+  const raw = String(value ?? '').trim();
+  if (!raw) return null;
+  return EMERGENCY_RELATIONSHIP_DB_VALUES[raw] ?? raw;
+}
+
 async function enforceFloodLimit(bucket: string, maxPerMinute: number): Promise<boolean> {
   const pool = getPool();
   const res = await pool.query<{ cnt: string }>(
@@ -415,7 +430,7 @@ publicRouter.post('/applications/team', requireDbMiddleware, async (req, res, ne
     const normalizedEmergencyPhone = emergencyParsed.valid
       ? emergencyParsed.e164
       : String(req.body.emergency_phone).trim();
-    const emergencyRelationship = String(req.body.emergency_contact_relationship ?? '').trim() || null;
+    const emergencyRelationship = normalizeEmergencyRelationship(req.body.emergency_contact_relationship);
 
     const code = generateApplicationCode('LM');
     const attachments: ApplicationAttachmentRef[] = Array.isArray(req.body.attachments)
@@ -691,8 +706,7 @@ publicRouter.post('/applications/chair', requireDbMiddleware, async (req, res, n
       : req.body?.emergency_phone
         ? String(req.body.emergency_phone).trim()
         : null;
-    const emergencyRelationship =
-      String(req.body?.emergency_contact_relationship ?? '').trim() || null;
+    const emergencyRelationship = normalizeEmergencyRelationship(req.body?.emergency_contact_relationship);
     const experience = String(req.body?.experience ?? '').trim();
     const statement = String(req.body?.statement ?? '').trim();
     const committees = String(req.body?.committee_preferences ?? '').trim();
