@@ -39,6 +39,7 @@ import {
   LaurelWreathAccent,
   OrnamentalGoldDivider,
 } from './LuxuryOrnaments';
+import WalidBook from './WalidBook';
 
 const LazyChessboardCanvas = lazy(
   () => import('./chess/ExecutiveChessboardCanvas')
@@ -65,14 +66,24 @@ export const SecretariatSection: React.FC = () => {
     useState<ChessPieceType | null>(null);
   const [activeDepartment, setActiveDepartment] = useState<string>('ALL');
   const [webglFallback, setWebglFallback] = useState<boolean>(false);
+  const [bookOpen, setBookOpen] = useState<boolean>(false);
 
   const handleSelectBoardTarget = useCallback(
     (member: ExecutiveBoardMember | null, squareNotation?: string | null) => {
       setSelectedMember(member);
       setSelectedSquareNotation(squareNotation ?? member?.squareNotation ?? null);
+      if (member?.fullName?.toLowerCase() === 'mohammed walid') {
+        setBookOpen(true);
+      }
     },
     []
   );
+
+  useEffect(() => {
+    if (selectedMember?.fullName?.toLowerCase() === 'mohammed walid') {
+      setBookOpen(true);
+    }
+  }, [selectedMember]);
 
   useEffect(() => {
     const section = sectionRef.current;
@@ -123,13 +134,14 @@ export const SecretariatSection: React.FC = () => {
   // Keyboard Escape clears active piece selection back to full board
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (bookOpen) return;
       if (e.key === 'Escape' && (selectedMember || selectedSquareNotation)) {
         handleSelectBoardTarget(null, null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedMember, selectedSquareNotation, handleSelectBoardTarget]);
+  }, [bookOpen, selectedMember, selectedSquareNotation, handleSelectBoardTarget]);
 
   const activeSquare = useMemo(() => {
     const notation =
@@ -800,6 +812,7 @@ export const SecretariatSection: React.FC = () => {
           </div>
         </div>
       </div>
+      <WalidBook open={bookOpen} onClose={() => setBookOpen(false)} />
     </section>
   );
 };
