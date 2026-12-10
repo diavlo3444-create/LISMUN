@@ -114,6 +114,19 @@ const MOOD_PROFILES: Record<AtlasSectionId, SectionMoodProfile> = {
     gridOpacity: 0.28,
     tintColor: 'rgba(7, 18, 34, 0.22)',
   },
+  contact: {
+    brassX: 70,
+    brassY: 38,
+    brassOpacity: 0.17,
+    brassScale: 1.02,
+    lapisX: 28,
+    lapisY: 58,
+    lapisOpacity: 0.22,
+    lapisScale: 1.04,
+    ringOpacity: 0.15,
+    gridOpacity: 0.25,
+    tintColor: 'rgba(6, 17, 34, 0.2)',
+  },
 };
 
 const OUTER_TICKS = Array.from({ length: 72 }, (_, idx) => {

@@ -5,7 +5,8 @@ export type AtlasSectionId =
   | 'committees'
   | 'apply'
   | 'secretariat'
-  | 'numbers';
+  | 'numbers'
+  | 'contact';
 
 export interface AtlasNavItem {
   id: AtlasSectionId;

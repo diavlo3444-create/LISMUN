@@ -3,6 +3,7 @@ import { AboutSection } from './components/AboutSection';
 import { ApplySection } from './components/ApplySection';
 import { CartographicCursor } from './components/CartographicCursor';
 import { CommitteesSection } from './components/CommitteesSection';
+import { ContactSection } from './components/ContactSection';
 import { ExperienceSection } from './components/ExperienceSection';
 import { FooterSection } from './components/FooterSection';
 import { HeroSection } from './components/HeroSection';
@@ -25,6 +26,7 @@ const SECTION_ORDER: AtlasSectionId[] = [
   'apply',
   'secretariat',
   'numbers',
+  'contact',
 ];
 
 function shouldBypassIntroOnLoad(): boolean {
@@ -136,6 +138,8 @@ export default function App() {
         <SecretariatSection />
 
         <NumbersSection />
+
+        <ContactSection />
       </main>
 
       <FooterSection

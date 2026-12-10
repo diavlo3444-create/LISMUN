@@ -88,7 +88,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Zone 2: 5 Concise Single-Line Section & Handbook Links */}
         <nav
           aria-label="Primary Atlas Navigation"
-          className="hidden items-center gap-5 lg:gap-7 md:flex"
+          className="hidden items-center gap-4 lg:gap-6 md:flex"
         >
           {ATLAS_NAV_ITEMS.map((item) => {
             const isHandbook = item.id === 'experience';

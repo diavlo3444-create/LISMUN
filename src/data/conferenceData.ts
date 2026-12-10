@@ -7,6 +7,10 @@ import type {
   SecretariatOffice,
 } from '../types/atlas';
 
+export const LISMUN_CONTACT_EMAIL = 'lismun2027@gmail.com';
+export const LISMUN_GMAIL_COMPOSE_URL =
+  'https://mail.google.com/mail/?view=cm&fs=1&to=lismun2027@gmail.com';
+
 export const LISMUN_EMBLEM_IMAGE_PATH =
   '/assets/aistudio/WhatsApp_Image_2026-11-23_at_10.59.43_PM_9a2c95e7.jpeg';
 
@@ -16,6 +20,7 @@ export const ATLAS_NAV_ITEMS: AtlasNavItem[] = [
   { id: 'committees', label: 'Committees', roman: 'III', coordinate: '40°45′N 73°58′W' },
   { id: 'apply', label: 'Team Apps', roman: 'IV', coordinate: '24°42′N 46°40′E' },
   { id: 'secretariat', label: 'Secretariat', roman: 'V', coordinate: '48°12′N 16°22′E' },
+  { id: 'contact', label: 'Contact', roman: 'VII', coordinate: '24°43′N 46°40′E' },
 ];
 
 export const ATLAS_FOOTER_ITEMS: AtlasNavItem[] = [
@@ -25,6 +30,7 @@ export const ATLAS_FOOTER_ITEMS: AtlasNavItem[] = [
   { id: 'apply', label: 'Team Applications', roman: 'IV', coordinate: '24°42′N 46°40′E' },
   { id: 'secretariat', label: 'Executive Board', roman: 'V', coordinate: '48°12′N 16°22′E' },
   { id: 'numbers', label: 'In Numbers', roman: 'VI', coordinate: '01°17′S 36°49′E' },
+  { id: 'contact', label: 'Contact Us', roman: 'VII', coordinate: '24°43′N 46°40′E' },
 ];
 
 export const ABOUT_CHAPTERS: AtlasChapter[] = [

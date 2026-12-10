@@ -1,6 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { ATLAS_FOOTER_ITEMS } from '../data/conferenceData';
+import {
+  ATLAS_FOOTER_ITEMS,
+  LISMUN_CONTACT_EMAIL,
+  LISMUN_GMAIL_COMPOSE_URL,
+} from '../data/conferenceData';
 import type { AtlasSectionId } from '../types/atlas';
 import {
   createAtlasScrollContext,
@@ -169,12 +173,17 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
                 <dt className="font-mono text-[10px] tracking-[0.18em] text-[#E8E1D2]/50 uppercase">
                   Diplomatic Inquiries
                 </dt>
-                <dd className="mt-0.5 font-sans text-[#E8E1D2]/70">
-                  <span className="font-mono text-xs tracking-[0.18em] text-[#D5BD8B] uppercase">
-                    TBA
-                  </span>{' '}
+                <dd className="mt-0.5 font-sans text-[#E8E1D2]/80">
+                  <a
+                    href={LISMUN_GMAIL_COMPOSE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-mono text-xs tracking-[0.08em] text-[#D5BD8B] underline decoration-[#B89A62]/45 underline-offset-4 transition-colors hover:text-[#F3EDE0] hover:decoration-[#D5BD8B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
+                  >
+                    {LISMUN_CONTACT_EMAIL}
+                  </a>{' '}
                   <span className="text-xs text-[#E8E1D2]/55">
-                    · Forthcoming
+                    · Open in Gmail
                   </span>
                 </dd>
               </div>
