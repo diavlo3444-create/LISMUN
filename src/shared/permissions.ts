@@ -569,8 +569,10 @@ export function canHeadAccessApplication(
     return { scopeMatch: false, editable: false };
   }
 
+  // A head with an explicitly assigned gender is limited to that section.
+  // A head with no gender assigned can review both male and female applicants.
   const actorGender = getActorGenderScope(actor);
-  if (!actorGender || !app.gender || actorGender !== app.gender) {
+  if (actorGender && app.gender && actorGender !== app.gender) {
     return { scopeMatch: false, editable: false };
   }
 
