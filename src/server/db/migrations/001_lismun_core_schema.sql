@@ -51,12 +51,7 @@ CREATE TABLE IF NOT EXISTS profiles (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_unique_active_section_head
-  ON profiles (department_slug, COALESCE(gender, division))
-  WHERE role = 'department_head'
-    AND is_active = true
-    AND department_slug IN ('media_press', 'security', 'volunteers')
-    AND COALESCE(gender, division) IS NOT NULL;
+-- Multiple active Department Heads per department and gender section are allowed.
 
 CREATE TABLE IF NOT EXISTS sessions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
