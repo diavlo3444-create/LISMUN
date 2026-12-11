@@ -18,7 +18,6 @@ import {
 import {
   canonicalDepartmentForStorage,
   getActorGenderScope,
-  isSectionedDepartment,
   sanitizePermissionsMap,
 } from '../../shared/permissions.ts';
 import type { GenderSection, UserRole } from '../../shared/types.ts';
@@ -204,11 +203,6 @@ superAdminRouter.post(
         }
         seen.add(email);
 
-        if (role === 'department_head' && departmentSlug && isSectionedDepartment(departmentSlug) && !gender) {
-          fail(`Select male or female division for ${departmentSlug}.`);
-          continue;
-        }
-
         try {
           const deptRow = departmentSlug
             ? (await pool.query<{ id: string; slug: string }>(
@@ -319,13 +313,6 @@ superAdminRouter.post(
         res.status(400).json({
           error: 'WEAK_PASSWORD',
           message: 'Password must be 10–128 characters if provided.',
-        });
-        return;
-      }
-      if (role === 'department_head' && departmentSlug && isSectionedDepartment(departmentSlug) && !gender) {
-        res.status(400).json({
-          error: 'SECTION_REQUIRED',
-          message: `Section ('male' or 'female') is required for ${departmentSlug} heads.`,
         });
         return;
       }
@@ -525,19 +512,6 @@ superAdminRouter.patch(
           ? req.body.division
           : target.gender;
 
-      if (
-        (nextRole === 'department_head' || nextRole === 'executive_board') &&
-        resultingDeptSlug &&
-        isSectionedDepartment(resultingDeptSlug) &&
-        nextGender !== 'male' &&
-        nextGender !== 'female'
-      ) {
-        res.status(400).json({
-          error: 'SECTION_REQUIRED',
-          message: 'Select the male or female section for this department head.',
-        });
-        return;
-      }
 
       const nextEmail = req.body?.email === undefined
         ? undefined
