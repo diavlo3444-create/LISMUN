@@ -664,6 +664,21 @@ superAdminRouter.patch(
 
       res.json({ ok: true });
     } catch (err) {
+      const pgError = err as { code?: string; constraint?: string };
+      if (pgError?.code === '23505') {
+        if (pgError.constraint === 'idx_profiles_unique_active_section_head') {
+          res.status(409).json({
+            error: 'SECTION_HEAD_ALREADY_ASSIGNED',
+            message: 'An active Department Head is already assigned to this department section. Reassign or deactivate the current head first.',
+          });
+          return;
+        }
+        res.status(409).json({
+          error: 'ACCOUNT_CONFLICT',
+          message: 'This account change conflicts with an existing record. Check for duplicate account or assignment details.',
+        });
+        return;
+      }
       next(err);
     }
   }
