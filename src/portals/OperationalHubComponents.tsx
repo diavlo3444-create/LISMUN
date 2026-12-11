@@ -11,6 +11,7 @@ import {
 import { apiRequest } from '../client/api';
 import { useAuth } from '../client/AuthContext';
 import {
+  ConfirmDialog,
   EmptyState,
   LoadingSkeleton,
   PortalPageHeader,
@@ -167,13 +168,16 @@ export const OrgChartAndRolesView: React.FC<{
   };
 
   const updateTaskStatus = async (id: string, status: string) => {
+    const prevTasks = tasks;
+    setTasks((cur) => cur.map((t) => (t.id === id ? { ...t, status } : t)));
     try {
       await apiRequest(`/api/departments/roles/tasks/${id}`, {
         method: 'PATCH',
         body: { status },
       });
-      await loadData();
+      addToast('Task status updated.', 'success');
     } catch (err) {
+      setTasks(prevTasks);
       addToast(err instanceof Error ? err.message : 'Update failed.', 'error');
     }
   };
@@ -740,13 +744,23 @@ export const ShiftManagementView: React.FC<{
   };
 
   const updateAttendance = async (assignmentId: string, attendance_status: string) => {
+    const prevShifts = shifts;
+    setShifts((cur) =>
+      cur.map((s) => ({
+        ...s,
+        assignments: (s.assignments || []).map((a) =>
+          a.id === assignmentId ? { ...a, attendance_status } : a
+        ),
+      }))
+    );
     try {
       await apiRequest(`/api/departments/shifts/assignments/${assignmentId}`, {
         method: 'PATCH',
         body: { attendance_status },
       });
-      await loadData();
+      addToast('Attendance updated.', 'success');
     } catch (err) {
+      setShifts(prevShifts);
       addToast(err instanceof Error ? err.message : 'Status update failed.', 'error');
     }
   };
@@ -1012,16 +1026,29 @@ export const DepartmentWorkspaceView: React.FC<{
 
   const toggleStatus = async (r: DeptRecordRow) => {
     const next = r.status === 'done' ? 'open' : 'done';
-    await apiRequest(`/api/departments/records/${r.id}`, {
-      method: 'PATCH',
-      body: { status: next },
-    });
-    await loadRecords();
+    const prevRecords = records;
+    setRecords((cur) => cur.map((row) => (row.id === r.id ? { ...row, status: next } : row)));
+    try {
+      await apiRequest(`/api/departments/records/${r.id}`, {
+        method: 'PATCH',
+        body: { status: next },
+      });
+    } catch (err) {
+      setRecords(prevRecords);
+      addToast(err instanceof Error ? err.message : 'Unable to update record status.', 'error');
+    }
   };
 
   const deleteRec = async (id: string) => {
-    await apiRequest(`/api/departments/records/${id}`, { method: 'DELETE' });
-    await loadRecords();
+    const prevRecords = records;
+    setRecords((cur) => cur.filter((row) => row.id !== id));
+    try {
+      await apiRequest(`/api/departments/records/${id}`, { method: 'DELETE' });
+      addToast('Record removed.', 'info');
+    } catch (err) {
+      setRecords(prevRecords);
+      addToast(err instanceof Error ? err.message : 'Unable to delete record.', 'error');
+    }
   };
 
   if (loading) return <LoadingSkeleton rows={4} />;
@@ -1134,6 +1161,8 @@ export const InquiriesManagerView: React.FC = () => {
     }>
   >([]);
   const [loading, setLoading] = useState(true);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const isAdmin = effectiveActor?.role === 'super_admin' || effectiveActor?.role === 'admin';
 
@@ -1154,18 +1183,33 @@ export const InquiriesManagerView: React.FC = () => {
   }, [load]);
 
   const updateStatus = async (id: string, status: string) => {
-    await apiRequest(`/api/departments/inquiries/${id}`, {
-      method: 'PATCH',
-      body: { status },
-    });
-    addToast('Inquiry status updated.', 'success');
-    await load();
+    const prev = inquiries;
+    setInquiries((cur) => cur.map((row) => (row.id === id ? { ...row, status } : row)));
+    try {
+      await apiRequest(`/api/departments/inquiries/${id}`, {
+        method: 'PATCH',
+        body: { status },
+      });
+      addToast('Inquiry status updated.', 'success');
+    } catch (err) {
+      setInquiries(prev);
+      addToast(err instanceof Error ? err.message : 'Unable to update inquiry status.', 'error');
+    }
   };
 
-  const deleteInquiry = async (id: string) => {
-    await apiRequest(`/api/departments/inquiries/${id}`, { method: 'DELETE' });
-    addToast('Inquiry deleted.', 'info');
-    await load();
+  const executeDeleteInquiry = async () => {
+    if (!deleteTargetId) return;
+    setDeleting(true);
+    try {
+      await apiRequest(`/api/departments/inquiries/${deleteTargetId}`, { method: 'DELETE' });
+      setInquiries((cur) => cur.filter((row) => row.id !== deleteTargetId));
+      setDeleteTargetId(null);
+      addToast('Inquiry deleted.', 'info');
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Unable to delete inquiry.', 'error');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   if (loading) return <LoadingSkeleton rows={3} />;
@@ -1199,8 +1243,9 @@ export const InquiriesManagerView: React.FC = () => {
                 <div className="flex items-center gap-2 shrink-0">
                   <select
                     value={inq.status}
+                    aria-label={`Status for inquiry ${inq.subject}`}
                     onChange={(e) => void updateStatus(inq.id, e.target.value)}
-                    className="portal-select w-36 py-1.5 font-mono text-xs text-[#D5BD8B]"
+                    className="portal-select min-h-[38px] w-36 py-1.5 font-mono text-xs text-[#D5BD8B]"
                   >
                     <option value="new">New</option>
                     <option value="in_progress">In Progress</option>
@@ -1210,8 +1255,8 @@ export const InquiriesManagerView: React.FC = () => {
                   {isAdmin && (
                     <button
                       type="button"
-                      onClick={() => void deleteInquiry(inq.id)}
-                      className="portal-btn-danger py-1.5 text-[10px]"
+                      onClick={() => setDeleteTargetId(inq.id)}
+                      className="portal-btn-danger min-h-[38px] py-1.5 text-[10px]"
                     >
                       Delete
                     </button>
@@ -1222,6 +1267,19 @@ export const InquiriesManagerView: React.FC = () => {
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTargetId)}
+        title="Delete Public Inquiry"
+        message="Permanently delete this public inquiry from the inbox? This cannot be undone."
+        confirmLabel="Delete Inquiry"
+        destructive
+        busy={deleting}
+        onCancel={() => {
+          if (!deleting) setDeleteTargetId(null);
+        }}
+        onConfirm={() => void executeDeleteInquiry()}
+      />
     </div>
   );
 };
@@ -1248,14 +1306,18 @@ export const SponsorsManagerView: React.FC = () => {
 
   const addSponsor = async (e: React.FormEvent) => {
     e.preventDefault();
-    await apiRequest('/api/cms/sponsors', {
-      method: 'POST',
-      body: { name, tier, website_url: websiteUrl || null, published: true },
-    });
-    setName('');
-    setWebsiteUrl('');
-    addToast('Sponsor saved.', 'success');
-    await load();
+    try {
+      await apiRequest('/api/cms/sponsors', {
+        method: 'POST',
+        body: { name, tier, website_url: websiteUrl || null, published: true },
+      });
+      setName('');
+      setWebsiteUrl('');
+      addToast('Sponsor saved.', 'success');
+      await load();
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Unable to save sponsor.', 'error');
+    }
   };
 
   return (
@@ -1303,10 +1365,15 @@ export const SponsorsManagerView: React.FC = () => {
             <button
               type="button"
               onClick={async () => {
-                await apiRequest(`/api/cms/sponsors/${s.id}`, { method: 'DELETE' });
-                await load();
+                try {
+                  await apiRequest(`/api/cms/sponsors/${s.id}`, { method: 'DELETE' });
+                  addToast('Sponsor removed.', 'info');
+                  await load();
+                } catch (err) {
+                  addToast(err instanceof Error ? err.message : 'Unable to delete sponsor.', 'error');
+                }
               }}
-              className="text-[#FCA5A5]/70 transition-colors hover:text-[#FCA5A5]"
+              className="inline-flex h-9 w-9 items-center justify-center text-[#FCA5A5]/70 transition-colors hover:text-[#FCA5A5]"
               aria-label="Delete sponsor"
             >
               <Trash2 className="h-4 w-4" />
@@ -1362,28 +1429,36 @@ export const CommitteesManagerView: React.FC = () => {
 
   const saveCommittee = async (e: React.FormEvent) => {
     e.preventDefault();
-    await apiRequest('/api/cms/committees', {
-      method: 'POST',
-      body: { name, abbreviation: abbr, chamber, difficulty, published: true },
-    });
-    setName('');
-    setAbbr('');
-    addToast('Committee saved & published to Living Atlas.', 'success');
-    await load();
+    try {
+      await apiRequest('/api/cms/committees', {
+        method: 'POST',
+        body: { name, abbreviation: abbr, chamber, difficulty, published: true },
+      });
+      setName('');
+      setAbbr('');
+      addToast('Committee saved & published to Living Atlas.', 'success');
+      await load();
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Unable to publish committee.', 'error');
+    }
   };
 
   const saveDelegateWindows = async () => {
-    await apiRequest('/api/cms/settings', {
-      method: 'PUT',
-      body: {
-        settings: {
-          registration_open: regOpen,
-          early_bird_opens: earlyOpen,
-          early_bird_closes: earlyClose,
+    try {
+      await apiRequest('/api/cms/settings', {
+        method: 'PUT',
+        body: {
+          settings: {
+            registration_open: regOpen,
+            early_bird_opens: earlyOpen,
+            early_bird_closes: earlyClose,
+          },
         },
-      },
-    });
-    addToast('Delegate registration window updated.', 'success');
+      });
+      addToast('Delegate registration window updated.', 'success');
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Unable to save registration window.', 'error');
+    }
   };
 
   return (
@@ -1484,10 +1559,15 @@ export const CommitteesManagerView: React.FC = () => {
             <button
               type="button"
               onClick={async () => {
-                await apiRequest(`/api/cms/committees/${c.id}`, { method: 'DELETE' });
-                await load();
+                try {
+                  await apiRequest(`/api/cms/committees/${c.id}`, { method: 'DELETE' });
+                  addToast('Committee deleted.', 'info');
+                  await load();
+                } catch (err) {
+                  addToast(err instanceof Error ? err.message : 'Unable to delete committee.', 'error');
+                }
               }}
-              className="text-[#FCA5A5]/70 transition-colors hover:text-[#FCA5A5]"
+              className="inline-flex h-9 w-9 items-center justify-center text-[#FCA5A5]/70 transition-colors hover:text-[#FCA5A5]"
               aria-label="Delete committee"
             >
               <Trash2 className="h-4 w-4" />
@@ -1500,6 +1580,7 @@ export const CommitteesManagerView: React.FC = () => {
 };
 
 export const NotificationsCenterView: React.FC = () => {
+  const { addToast } = useToast();
   const [items, setItems] = useState<
     Array<{ id: string; category: string; title: string; body: string; is_read: boolean; created_at: string }>
   >([]);
@@ -1550,10 +1631,16 @@ export const NotificationsCenterView: React.FC = () => {
                 <button
                   type="button"
                   onClick={async () => {
-                    await apiRequest(`/api/cms/notifications/${n.id}/read`, { method: 'PATCH' });
-                    await load();
+                    const prev = items;
+                    setItems((cur) => cur.map((row) => (row.id === n.id ? { ...row, is_read: true } : row)));
+                    try {
+                      await apiRequest(`/api/cms/notifications/${n.id}/read`, { method: 'PATCH' });
+                    } catch (err) {
+                      setItems(prev);
+                      addToast(err instanceof Error ? err.message : 'Unable to mark read.', 'error');
+                    }
                   }}
-                  className="portal-btn-secondary py-1.5 text-[10px]"
+                  className="portal-btn-secondary min-h-[38px] py-1.5 text-[10px]"
                 >
                   Mark Read
                 </button>

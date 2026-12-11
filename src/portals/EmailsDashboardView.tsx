@@ -279,11 +279,11 @@ export const EmailsDashboardView: React.FC = () => {
                 </div>
                 <h2
                   id="acceptance-email-heading"
-                  className="mt-1 font-display text-2xl font-medium text-[#F3EDE0]"
+                  className="mt-1 font-display text-2xl font-medium tabular-nums text-[#F3EDE0]"
                 >
                   {acceptedCount} Accepted Recipient{acceptedCount === 1 ? '' : 's'}
                 </h2>
-                <p className="mt-1 font-mono text-[10px] text-[#E8E1D2]/60">
+                <p className="mt-1 font-mono text-[10px] tabular-nums text-[#E8E1D2]/60">
                   Placed in Gmail BCC · {acceptanceBatchesPreview.length || 0} draft batch
                   {acceptanceBatchesPreview.length === 1 ? '' : 'es'}
                   {(overview?.accepted.duplicateEmailCount ?? 0) > 0
@@ -299,8 +299,9 @@ export const EmailsDashboardView: React.FC = () => {
                 onClick={() => {
                   setAcceptanceSubject(ACCEPTANCE_EMAIL_SUBJECT);
                   setAcceptanceBody(DEFAULT_ACCEPTANCE_EMAIL_BODY);
+                  addToast('Acceptance draft restored to default template.', 'info');
                 }}
-                className="inline-flex items-center gap-1.5 border border-[#263D59] px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] text-[#E8E1D2]/75 uppercase transition-colors hover:border-[#B89A62] hover:text-[#D5BD8B]"
+                className="inline-flex min-h-[38px] items-center gap-1.5 border border-[#263D59] px-3 py-1.5 font-mono text-[10px] tracking-[0.12em] text-[#E8E1D2]/75 uppercase transition-colors hover:border-[#B89A62] hover:text-[#D5BD8B]"
               >
                 <RotateCcw className="h-3 w-3" />
                 <span>Reset Draft</span>
@@ -382,11 +383,11 @@ export const EmailsDashboardView: React.FC = () => {
                 </div>
                 <h2
                   id="rejection-email-heading"
-                  className="mt-1 font-display text-2xl font-medium text-[#F3EDE0]"
+                  className="mt-1 font-display text-2xl font-medium tabular-nums text-[#F3EDE0]"
                 >
                   {rejectedCount} Rejected Recipient{rejectedCount === 1 ? '' : 's'}
                 </h2>
-                <p className="mt-1 font-mono text-[10px] text-[#E8E1D2]/60">
+                <p className="mt-1 font-mono text-[10px] tabular-nums text-[#E8E1D2]/60">
                   Placed in Gmail BCC · {rejectionBatchesPreview.length || 0} draft batch
                   {rejectionBatchesPreview.length === 1 ? '' : 'es'}
                   {(overview?.rejected.duplicateEmailCount ?? 0) > 0
@@ -402,8 +403,9 @@ export const EmailsDashboardView: React.FC = () => {
                 onClick={() => {
                   setRejectionSubject(REJECTION_EMAIL_SUBJECT);
                   setRejectionBody(DEFAULT_REJECTION_EMAIL_BODY);
+                  addToast('Rejection draft restored to default template.', 'info');
                 }}
-                className="inline-flex items-center gap-1.5 border border-[#263D59] px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] text-[#E8E1D2]/75 uppercase transition-colors hover:border-[#B89A62] hover:text-[#D5BD8B]"
+                className="inline-flex min-h-[38px] items-center gap-1.5 border border-[#263D59] px-3 py-1.5 font-mono text-[10px] tracking-[0.12em] text-[#E8E1D2]/75 uppercase transition-colors hover:border-[#B89A62] hover:text-[#D5BD8B]"
               >
                 <RotateCcw className="h-3 w-3" />
                 <span>Reset Draft</span>
@@ -578,11 +580,11 @@ export const EmailsDashboardView: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => setPreviewTab('accepted')}
-              className={`border px-3 py-1 font-mono text-[10px] tracking-[0.14em] uppercase transition-colors ${
+              className={`min-h-[38px] border px-3.5 py-1.5 font-mono text-[10px] tracking-[0.14em] tabular-nums uppercase transition-colors ${
                 previewTab === 'accepted'
                   ? 'border-[#16A34A]/70 bg-[#05140E] text-[#86EFAC]'
                   : 'border-[#263D59] text-[#E8E1D2]/65 hover:border-[#8CA2BD]'
@@ -593,7 +595,7 @@ export const EmailsDashboardView: React.FC = () => {
             <button
               type="button"
               onClick={() => setPreviewTab('rejected')}
-              className={`border px-3 py-1 font-mono text-[10px] tracking-[0.14em] uppercase transition-colors ${
+              className={`min-h-[38px] border px-3.5 py-1.5 font-mono text-[10px] tracking-[0.14em] tabular-nums uppercase transition-colors ${
                 previewTab === 'rejected'
                   ? 'border-[#DC2626]/70 bg-[#16080D] text-[#FCA5A5]'
                   : 'border-[#263D59] text-[#E8E1D2]/65 hover:border-[#8CA2BD]'
@@ -612,8 +614,8 @@ export const EmailsDashboardView: React.FC = () => {
             />
           </div>
         ) : (
-          <div className="max-h-80 overflow-y-auto">
-            <table className="w-full text-left font-sans text-xs">
+          <div className="max-h-80 overflow-x-auto overflow-y-auto">
+            <table className="w-full min-w-[620px] text-left font-sans text-xs">
               <thead className="sticky top-0 border-b border-[#263D59]/65 bg-[#040B18] font-mono text-[10px] tracking-[0.14em] text-[#B89A62] uppercase">
                 <tr>
                   <th className="px-4 py-3">Applicant</th>

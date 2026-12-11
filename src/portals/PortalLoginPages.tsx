@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Building2,
   Database,
+  Eye,
+  EyeOff,
   KeyRound,
   Lock,
-  QrCode,
   Shield,
   Users,
 } from 'lucide-react';
@@ -215,8 +217,10 @@ export const PortalLoginPage: React.FC<{
   const { systemStatus, signIn, claimSuperAdmin, departments } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [claimName, setClaimName] = useState('');
   const [claimPassword, setClaimPassword] = useState('');
+  const [showClaimPassword, setShowClaimPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -303,9 +307,10 @@ export const PortalLoginPage: React.FC<{
           {error && (
             <div
               role="alert"
-              className="mb-5 border border-[#DC2626]/55 bg-[#16080D] p-3.5 font-sans text-xs text-[#FCA5A5]"
+              className="atlas-reveal-in mb-5 flex items-start gap-2.5 border border-[#DC2626]/55 bg-[#16080D] p-3.5 font-sans text-xs text-[#FCA5A5]"
             >
-              {error}
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
             </div>
           )}
 
@@ -315,47 +320,71 @@ export const PortalLoginPage: React.FC<{
                 First-Run Setup: No Super Admin exists yet in Neon. Claim the root Super Admin account below.
               </div>
               <div>
-                <label className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase">
+                <label
+                  htmlFor="claim-name"
+                  className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase"
+                >
                   Full Name *
                 </label>
                 <input
+                  id="claim-name"
                   required
                   value={claimName}
                   onChange={(e) => setClaimName(e.target.value)}
                   placeholder="Primary Super Admin"
-                  className="portal-input mt-1.5"
+                  className="portal-input mt-1.5 min-h-[44px]"
                 />
               </div>
               <div>
-                <label className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase">
+                <label
+                  htmlFor="claim-email"
+                  className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase"
+                >
                   Super Admin Email *
                 </label>
                 <input
+                  id="claim-email"
                   required
                   type="email"
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="superadmin@school.edu"
-                  className="portal-input mt-1.5"
+                  className="portal-input mt-1.5 min-h-[44px]"
                 />
               </div>
               <div>
-                <label className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase">
+                <label
+                  htmlFor="claim-password"
+                  className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase"
+                >
                   Choose Password (10+ chars) *
                 </label>
-                <input
-                  required
-                  type="password"
-                  minLength={10}
-                  value={claimPassword}
-                  onChange={(e) => setClaimPassword(e.target.value)}
-                  className="portal-input mt-1.5"
-                />
+                <div className="relative mt-1.5">
+                  <input
+                    id="claim-password"
+                    required
+                    type={showClaimPassword ? 'text' : 'password'}
+                    minLength={10}
+                    autoComplete="new-password"
+                    value={claimPassword}
+                    onChange={(e) => setClaimPassword(e.target.value)}
+                    className="portal-input min-h-[44px] pr-11"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowClaimPassword((v) => !v)}
+                    aria-label={showClaimPassword ? 'Hide password' : 'Show password'}
+                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#E8E1D2]/55 transition-colors hover:text-[#D5BD8B]"
+                  >
+                    {showClaimPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
               </div>
               <button
                 type="submit"
                 disabled={loading}
-                className="portal-btn-primary w-full py-3"
+                className="portal-btn-primary min-h-[44px] w-full py-3"
               >
                 {loading ? 'Provisioning Root Account...' : 'Claim Root Super Admin'}
               </button>
@@ -363,35 +392,55 @@ export const PortalLoginPage: React.FC<{
           ) : (
             <form onSubmit={handleLogin} className="space-y-5">
               <div>
-                <label className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase">
+                <label
+                  htmlFor="login-email"
+                  className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase"
+                >
                   Email Address
                 </label>
                 <input
+                  id="login-email"
                   required
                   type="email"
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@lismun.org"
-                  className="portal-input mt-2"
+                  className="portal-input mt-2 min-h-[44px]"
                 />
               </div>
               <div>
-                <label className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase">
+                <label
+                  htmlFor="login-password"
+                  className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase"
+                >
                   Password
                 </label>
-                <input
-                  required
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter account password"
-                  className="portal-input mt-2"
-                />
+                <div className="relative mt-2">
+                  <input
+                    id="login-password"
+                    required
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter account password"
+                    className="portal-input min-h-[44px] pr-11"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#E8E1D2]/55 transition-colors hover:text-[#D5BD8B]"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
               </div>
               <button
                 type="submit"
                 disabled={loading}
-                className="portal-btn-primary w-full py-3 disabled:opacity-50"
+                className="portal-btn-primary min-h-[44px] w-full py-3 disabled:opacity-50"
               >
                 {loading ? 'Authenticating...' : 'Sign In'}
               </button>

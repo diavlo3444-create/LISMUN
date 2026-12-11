@@ -354,18 +354,22 @@ export const EbPortal: React.FC = () => {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    await apiRequest('/api/eb/tasks', {
-                      method: 'POST',
-                      body: {
-                        title: newTaskTitle,
-                        priority: newTaskPriority,
-                        assigned_to_name: newTaskAssignee || null,
-                      },
-                    });
-                    setNewTaskTitle('');
-                    setNewTaskAssignee('');
-                    addToast('EB task created.', 'success');
-                    await loadWorkspace();
+                    try {
+                      await apiRequest('/api/eb/tasks', {
+                        method: 'POST',
+                        body: {
+                          title: newTaskTitle,
+                          priority: newTaskPriority,
+                          assigned_to_name: newTaskAssignee || null,
+                        },
+                      });
+                      setNewTaskTitle('');
+                      setNewTaskAssignee('');
+                      addToast('EB task created.', 'success');
+                      await loadWorkspace();
+                    } catch (err) {
+                      addToast(err instanceof Error ? err.message : 'Unable to create task.', 'error');
+                    }
                   }}
                   className="grid gap-3 border border-[#263D59]/65 bg-[#050E1C]/80 p-5 sm:grid-cols-4"
                 >
@@ -418,14 +422,35 @@ export const EbPortal: React.FC = () => {
                           <p className="font-sans text-sm font-medium text-[#F3EDE0]">{t.title}</p>
                           <select
                             value={t.status}
+                            aria-label={`Status for ${t.title}`}
                             onChange={async (e) => {
-                              await apiRequest(`/api/eb/tasks/${t.id}`, {
-                                method: 'PATCH',
-                                body: { status: e.target.value },
-                              });
-                              await loadWorkspace();
+                              const nextStatus = e.target.value;
+                              const prevData = data;
+                              setData((cur) =>
+                                cur
+                                  ? {
+                                      ...cur,
+                                      tasks: cur.tasks.map((row) =>
+                                        row.id === t.id ? { ...row, status: nextStatus } : row
+                                      ),
+                                    }
+                                  : cur
+                              );
+                              try {
+                                await apiRequest(`/api/eb/tasks/${t.id}`, {
+                                  method: 'PATCH',
+                                  body: { status: nextStatus },
+                                });
+                                addToast('Task status updated.', 'success');
+                              } catch (err) {
+                                setData(prevData);
+                                addToast(
+                                  err instanceof Error ? err.message : 'Unable to update task status.',
+                                  'error'
+                                );
+                              }
                             }}
-                            className="portal-select w-32 py-1 font-mono text-[10px] text-[#D5BD8B]"
+                            className="portal-select min-h-[38px] w-32 py-1 font-mono text-[10px] text-[#D5BD8B]"
                           >
                             <option value="todo">To Do</option>
                             <option value="in_progress">In Progress</option>
@@ -456,14 +481,21 @@ export const EbPortal: React.FC = () => {
                               aria-label="Post comment"
                               onClick={async () => {
                                 if (!commentText[t.id]?.trim()) return;
-                                await apiRequest(`/api/eb/tasks/${t.id}/comments`, {
-                                  method: 'POST',
-                                  body: { body: commentText[t.id] },
-                                });
-                                setCommentText((p) => ({ ...p, [t.id]: '' }));
-                                await loadWorkspace();
+                                try {
+                                  await apiRequest(`/api/eb/tasks/${t.id}/comments`, {
+                                    method: 'POST',
+                                    body: { body: commentText[t.id] },
+                                  });
+                                  setCommentText((p) => ({ ...p, [t.id]: '' }));
+                                  await loadWorkspace();
+                                } catch (err) {
+                                  addToast(
+                                    err instanceof Error ? err.message : 'Unable to post comment.',
+                                    'error'
+                                  );
+                                }
                               }}
-                              className="portal-btn-secondary px-2.5 py-1.5"
+                              className="portal-btn-secondary min-h-[38px] px-3 py-1.5"
                             >
                               <MessageSquare className="h-3 w-3" />
                             </button>
@@ -511,18 +543,22 @@ export const EbPortal: React.FC = () => {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    await apiRequest('/api/eb/shifts', {
-                      method: 'POST',
-                      body: {
-                        title: newShiftTitle,
-                        location: newShiftLoc,
-                        starts_at: new Date(newShiftStart).toISOString(),
-                        ends_at: new Date(newShiftEnd).toISOString(),
-                      },
-                    });
-                    setNewShiftTitle('');
-                    addToast('EB shift published.', 'success');
-                    await loadWorkspace();
+                    try {
+                      await apiRequest('/api/eb/shifts', {
+                        method: 'POST',
+                        body: {
+                          title: newShiftTitle,
+                          location: newShiftLoc,
+                          starts_at: new Date(newShiftStart).toISOString(),
+                          ends_at: new Date(newShiftEnd).toISOString(),
+                        },
+                      });
+                      setNewShiftTitle('');
+                      addToast('EB shift published.', 'success');
+                      await loadWorkspace();
+                    } catch (err) {
+                      addToast(err instanceof Error ? err.message : 'Unable to create shift.', 'error');
+                    }
                   }}
                   className="grid gap-3 border border-[#263D59]/65 bg-[#050E1C]/80 p-5 sm:grid-cols-5"
                 >
@@ -627,14 +663,21 @@ export const EbPortal: React.FC = () => {
                     <button
                       type="button"
                       onClick={async () => {
-                        if (!swapShiftId || swapReason.trim().length < 3) return;
-                        await apiRequest('/api/eb/swaps', {
-                          method: 'POST',
-                          body: { eb_shift_id: swapShiftId, reason: swapReason },
-                        });
-                        setSwapReason('');
-                        addToast('Swap requested.', 'success');
-                        await loadWorkspace();
+                        if (!swapShiftId || swapReason.trim().length < 3) {
+                          addToast('Select a shift and enter at least 3 characters for the swap reason.', 'warning');
+                          return;
+                        }
+                        try {
+                          await apiRequest('/api/eb/swaps', {
+                            method: 'POST',
+                            body: { eb_shift_id: swapShiftId, reason: swapReason },
+                          });
+                          setSwapReason('');
+                          addToast('Swap requested.', 'success');
+                          await loadWorkspace();
+                        } catch (err) {
+                          addToast(err instanceof Error ? err.message : 'Unable to request swap.', 'error');
+                        }
                       }}
                       className="portal-btn-primary"
                     >
@@ -660,26 +703,66 @@ export const EbPortal: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={async () => {
-                                  await apiRequest(`/api/eb/swaps/${sw.id}`, {
-                                    method: 'PATCH',
-                                    body: { status: 'approved' },
-                                  });
-                                  await loadWorkspace();
+                                  const prevData = data;
+                                  setData((cur) =>
+                                    cur
+                                      ? {
+                                          ...cur,
+                                          swaps: cur.swaps.map((row) =>
+                                            row.id === sw.id ? { ...row, status: 'approved' } : row
+                                          ),
+                                        }
+                                      : cur
+                                  );
+                                  try {
+                                    await apiRequest(`/api/eb/swaps/${sw.id}`, {
+                                      method: 'PATCH',
+                                      body: { status: 'approved' },
+                                    });
+                                    addToast('Shift swap approved.', 'success');
+                                    await loadWorkspace();
+                                  } catch (err) {
+                                    setData(prevData);
+                                    addToast(
+                                      err instanceof Error ? err.message : 'Unable to approve swap.',
+                                      'error'
+                                    );
+                                  }
                                 }}
-                                className="border border-[#16A34A]/65 bg-[#05140E] px-2.5 py-1 font-mono text-[10px] text-[#86EFAC] uppercase hover:border-[#22C55E]"
+                                className="inline-flex min-h-[36px] items-center border border-[#16A34A]/65 bg-[#05140E] px-3 py-1 font-mono text-[10px] text-[#86EFAC] uppercase transition-colors hover:border-[#22C55E]"
                               >
                                 Approve
                               </button>
                               <button
                                 type="button"
                                 onClick={async () => {
-                                  await apiRequest(`/api/eb/swaps/${sw.id}`, {
-                                    method: 'PATCH',
-                                    body: { status: 'rejected' },
-                                  });
-                                  await loadWorkspace();
+                                  const prevData = data;
+                                  setData((cur) =>
+                                    cur
+                                      ? {
+                                          ...cur,
+                                          swaps: cur.swaps.map((row) =>
+                                            row.id === sw.id ? { ...row, status: 'rejected' } : row
+                                          ),
+                                        }
+                                      : cur
+                                  );
+                                  try {
+                                    await apiRequest(`/api/eb/swaps/${sw.id}`, {
+                                      method: 'PATCH',
+                                      body: { status: 'rejected' },
+                                    });
+                                    addToast('Shift swap rejected.', 'info');
+                                    await loadWorkspace();
+                                  } catch (err) {
+                                    setData(prevData);
+                                    addToast(
+                                      err instanceof Error ? err.message : 'Unable to reject swap.',
+                                      'error'
+                                    );
+                                  }
                                 }}
-                                className="portal-btn-danger py-1 px-2.5 text-[10px]"
+                                className="portal-btn-danger min-h-[36px] py-1 px-3 text-[10px]"
                               >
                                 Reject
                               </button>
@@ -705,14 +788,18 @@ export const EbPortal: React.FC = () => {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    await apiRequest('/api/eb/stations', {
-                      method: 'POST',
-                      body: { name: newStationName, sop_manual: newStationSop },
-                    });
-                    setNewStationName('');
-                    setNewStationSop('');
-                    addToast('Station added.', 'success');
-                    await loadWorkspace();
+                    try {
+                      await apiRequest('/api/eb/stations', {
+                        method: 'POST',
+                        body: { name: newStationName, sop_manual: newStationSop },
+                      });
+                      setNewStationName('');
+                      setNewStationSop('');
+                      addToast('Station added.', 'success');
+                      await loadWorkspace();
+                    } catch (err) {
+                      addToast(err instanceof Error ? err.message : 'Unable to add station.', 'error');
+                    }
                   }}
                   className="grid gap-3 border border-[#263D59]/65 bg-[#050E1C]/80 p-5 sm:grid-cols-3"
                 >
@@ -835,13 +922,18 @@ export const EbPortal: React.FC = () => {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    await apiRequest('/api/eb/announcements', {
-                      method: 'POST',
-                      body: { title: newAnnTitle, body: newAnnBody },
-                    });
-                    setNewAnnTitle('');
-                    setNewAnnBody('');
-                    await loadWorkspace();
+                    try {
+                      await apiRequest('/api/eb/announcements', {
+                        method: 'POST',
+                        body: { title: newAnnTitle, body: newAnnBody },
+                      });
+                      setNewAnnTitle('');
+                      setNewAnnBody('');
+                      addToast('Bulletin posted.', 'success');
+                      await loadWorkspace();
+                    } catch (err) {
+                      addToast(err instanceof Error ? err.message : 'Unable to post bulletin.', 'error');
+                    }
                   }}
                   className="grid gap-3 border border-[#263D59]/65 bg-[#050E1C]/80 p-5 sm:grid-cols-3"
                 >
@@ -882,10 +974,27 @@ export const EbPortal: React.FC = () => {
                         type="button"
                         disabled={acked}
                         onClick={async () => {
-                          await apiRequest(`/api/eb/announcements/${ann.id}/ack`, { method: 'POST' });
-                          await loadWorkspace();
+                          const prevData = data;
+                          setData((cur) =>
+                            cur
+                              ? {
+                                  ...cur,
+                                  acknowledgedIds: [...cur.acknowledgedIds, ann.id],
+                                }
+                              : cur
+                          );
+                          try {
+                            await apiRequest(`/api/eb/announcements/${ann.id}/ack`, { method: 'POST' });
+                            addToast('Bulletin acknowledged.', 'success');
+                          } catch (err) {
+                            setData(prevData);
+                            addToast(
+                              err instanceof Error ? err.message : 'Unable to acknowledge bulletin.',
+                              'error'
+                            );
+                          }
                         }}
-                        className="portal-btn-primary py-1.5 text-[10px] disabled:opacity-45"
+                        className="portal-btn-primary min-h-[38px] py-1.5 text-[10px] disabled:opacity-45"
                       >
                         {acked ? 'Acknowledged' : 'Acknowledge'}
                       </button>
@@ -906,15 +1015,19 @@ export const EbPortal: React.FC = () => {
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  await apiRequest('/api/eb/incidents', {
-                    method: 'POST',
-                    body: { title: incTitle, description: incDesc, location: incLoc, severity: incSev },
-                  });
-                  setIncTitle('');
-                  setIncDesc('');
-                  setIncLoc('');
-                  addToast('Incident logged.', 'success');
-                  await loadWorkspace();
+                  try {
+                    await apiRequest('/api/eb/incidents', {
+                      method: 'POST',
+                      body: { title: incTitle, description: incDesc, location: incLoc, severity: incSev },
+                    });
+                    setIncTitle('');
+                    setIncDesc('');
+                    setIncLoc('');
+                    addToast('Incident logged.', 'success');
+                    await loadWorkspace();
+                  } catch (err) {
+                    addToast(err instanceof Error ? err.message : 'Unable to log incident.', 'error');
+                  }
                 }}
                 className="grid gap-3 border border-[#DC2626]/45 bg-[#050E1C]/85 p-5 sm:grid-cols-4"
               >
@@ -976,13 +1089,32 @@ export const EbPortal: React.FC = () => {
                       <button
                         type="button"
                         onClick={async () => {
-                          await apiRequest(`/api/eb/incidents/${inc.id}/resolve`, {
-                            method: 'PATCH',
-                            body: { resolution_note: 'Resolved on floor' },
-                          });
-                          await loadWorkspace();
+                          const prevData = data;
+                          setData((cur) =>
+                            cur
+                              ? {
+                                  ...cur,
+                                  incidents: cur.incidents.map((row) =>
+                                    row.id === inc.id ? { ...row, status: 'resolved' } : row
+                                  ),
+                                }
+                              : cur
+                          );
+                          try {
+                            await apiRequest(`/api/eb/incidents/${inc.id}/resolve`, {
+                              method: 'PATCH',
+                              body: { resolution_note: 'Resolved on floor' },
+                            });
+                            addToast('Incident marked resolved.', 'success');
+                          } catch (err) {
+                            setData(prevData);
+                            addToast(
+                              err instanceof Error ? err.message : 'Unable to resolve incident.',
+                              'error'
+                            );
+                          }
                         }}
-                        className="inline-flex items-center border border-[#16A34A]/65 bg-[#05140E] px-3 py-1.5 font-mono text-[10px] text-[#86EFAC] uppercase hover:border-[#22C55E]"
+                        className="inline-flex min-h-[38px] items-center border border-[#16A34A]/65 bg-[#05140E] px-3.5 py-1.5 font-mono text-[10px] text-[#86EFAC] uppercase transition-colors hover:border-[#22C55E]"
                       >
                         Resolve
                       </button>

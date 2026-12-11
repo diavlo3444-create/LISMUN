@@ -29,15 +29,16 @@ export const NumbersSection: React.FC = () => {
             const counter = { val: 0 };
             gsap.fromTo(
               numberEl,
-              { scale: 0.92, opacity: 0.25 },
+              { scale: 0.94, opacity: 0.3 },
               {
                 scale: 1,
                 opacity: 1,
-                duration: 0.65,
+                duration: 0.55,
                 ease: 'power3.out',
+                clearProps: 'transform,opacity',
                 scrollTrigger: {
                   trigger: row,
-                  start: 'top 84%',
+                  start: 'top 90%',
                   once: true,
                 },
               }
@@ -45,11 +46,11 @@ export const NumbersSection: React.FC = () => {
 
             gsap.to(counter, {
               val: target,
-              duration: 0.85,
+              duration: 0.75,
               ease: 'power2.out',
               scrollTrigger: {
                 trigger: row,
-                start: 'top 84%',
+                start: 'top 90%',
                 once: true,
               },
               onUpdate: () => {
@@ -70,11 +71,12 @@ export const NumbersSection: React.FC = () => {
             { scaleX: 0 },
             {
               scaleX: 1,
-              duration: 0.75,
+              duration: 0.65,
               ease: 'power3.out',
+              clearProps: 'transform',
               scrollTrigger: {
                 trigger: row,
-                start: 'top 84%',
+                start: 'top 90%',
                 once: true,
               },
             }
@@ -84,16 +86,17 @@ export const NumbersSection: React.FC = () => {
         if (detailEls.length > 0) {
           gsap.fromTo(
             detailEls,
-            { x: 16, opacity: 0 },
+            { x: 14, opacity: 0 },
             {
               x: 0,
               opacity: 1,
-              duration: 0.65,
-              stagger: 0.08,
+              duration: 0.55,
+              stagger: 0.06,
               ease: 'power3.out',
+              clearProps: 'transform,opacity',
               scrollTrigger: {
                 trigger: row,
-                start: 'top 84%',
+                start: 'top 90%',
                 once: true,
               },
             }
@@ -141,7 +144,7 @@ export const NumbersSection: React.FC = () => {
                 <p
                   data-count-target={metric.value ?? undefined}
                   data-roman={metric.id === 'session-roman' ? 'true' : 'false'}
-                  className="font-display text-7xl leading-none font-medium tabular-nums text-[#D5BD8B] md:text-8xl lg:text-[6.75rem]"
+                  className="inline-block min-w-[3ch] font-display text-7xl leading-none font-medium tabular-nums text-[#D5BD8B] md:text-8xl lg:text-[6.75rem]"
                 >
                   {metric.displayFallback}
                 </p>

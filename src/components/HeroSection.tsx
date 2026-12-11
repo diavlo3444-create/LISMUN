@@ -128,7 +128,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
             <p
               data-hero-stagger
-              className="mt-5 max-w-xl font-sans text-base leading-relaxed text-[#E8E1D2]/78 md:text-lg lg:mt-7"
+              className="atlas-prose mt-5 font-sans text-base leading-relaxed text-[#E8E1D2]/80 md:text-lg lg:mt-7"
             >
               Leadership International School Model United Nations (LISMUN) convenes
               student delegates in Riyadh, Saudi Arabia for Session I—an academic
@@ -138,12 +138,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
             <div
               data-hero-stagger
-              className="mt-7 flex flex-wrap items-center gap-5 border-t border-[#263D59]/70 pt-6 lg:mt-9 lg:pt-8"
+              className="mt-7 flex flex-wrap items-center gap-3.5 border-t border-[#263D59]/70 pt-6 sm:gap-5 lg:mt-9 lg:pt-8"
             >
               <button
                 type="button"
                 onClick={onApply}
-                className="atlas-btn-gold inline-flex items-center gap-3 bg-[#071426] px-6 py-3.5 font-sans text-xs font-medium tracking-[0.18em] text-[#E8E1D2] uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
+                className="atlas-btn-gold inline-flex min-h-[46px] items-center gap-3 bg-[#071426] px-6 py-3 font-sans text-xs font-medium tracking-[0.18em] text-[#E8E1D2] uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
               >
                 <span>Apply for Team</span>
                 <ArrowRight className="atlas-btn-arrow h-4 w-4 text-[#D5BD8B]" />
@@ -157,7 +157,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   navigate('/learn');
                 }}
                 data-testid="hero-handbook-shortcut"
-                className="group inline-flex items-center gap-3 border border-[#B89A62]/55 bg-[#051020]/90 px-4 py-2.5 text-left transition-colors hover:border-[#D5BD8B] hover:bg-[#081931] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
+                className="atlas-tactile group inline-flex min-h-[46px] items-center gap-3 border border-[#B89A62]/55 bg-[#051020]/90 px-4 py-2.5 text-left transition-colors hover:border-[#D5BD8B] hover:bg-[#081931] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
               >
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center border border-[#B89A62]/45 bg-[#030914] text-[#D5BD8B] transition-colors group-hover:border-[#D5BD8B]">
                   <BookOpen className="h-4 w-4" aria-hidden="true" />
@@ -176,7 +176,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('about')}
-                className="group inline-flex items-center gap-2 py-2 font-sans text-xs font-medium tracking-[0.16em] text-[#D5BD8B] uppercase transition-colors hover:text-[#E8E1D2] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
+                className="atlas-tactile group inline-flex min-h-[44px] items-center gap-2 px-1 py-2 font-sans text-xs font-medium tracking-[0.16em] text-[#D5BD8B] uppercase transition-colors hover:text-[#E8E1D2] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
               >
                 <span>Explore the Atlas</span>
                 <ArrowDownRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:translate-y-0.5" />

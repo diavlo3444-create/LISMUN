@@ -57,6 +57,22 @@ export const Navbar: React.FC<NavbarProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileOpen]);
+
   const handleLinkClick = (id: AtlasSectionId) => {
     setMobileOpen(false);
     onNavigate(id);
@@ -65,14 +81,14 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header
       data-testid="atlas-navbar"
-      className={`fixed inset-x-0 top-0 z-40 border-b border-[#263D59]/55 bg-[#030914]/96 transition-all duration-700 ease-out ${
+      className={`safe-pt fixed inset-x-0 top-0 z-40 border-b border-[#263D59]/55 bg-[#030914]/92 backdrop-blur-md transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
         visible
           ? 'translate-y-0 opacity-100 pointer-events-auto'
           : '-translate-y-2 opacity-0 pointer-events-none'
       }`}
     >
       {/* Strict 3-Zone Top Bar Contract: Wordmark — 5 Nav Links — 1 Primary Action */}
-      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-8 px-6 md:px-10">
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-5 sm:gap-8 sm:px-6 md:px-10">
         {/* Zone 1: Single-line Brand Wordmark */}
         <a
           href="#hero"
@@ -139,14 +155,14 @@ export const Navbar: React.FC<NavbarProps> = ({
         </nav>
 
         {/* Zone 3: Single Primary Action + Mobile Trigger */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => {
               setMobileOpen(false);
               onApply();
             }}
-            className="atlas-btn-gold bg-[#071426] px-4 py-2 font-sans text-xs font-medium tracking-[0.14em] text-[#E8E1D2] uppercase whitespace-nowrap shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
+            className="atlas-btn-gold inline-flex min-h-[40px] items-center justify-center bg-[#071426] px-4 py-2 font-sans text-xs font-medium tracking-[0.14em] text-[#E8E1D2] uppercase whitespace-nowrap shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
           >
             Apply
           </button>
@@ -155,10 +171,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-expanded={mobileOpen}
+            aria-controls="atlas-mobile-nav"
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="inline-flex h-10 w-10 items-center justify-center border border-[#263D59] text-[#E8E1D2] md:hidden"
+            className="atlas-tactile inline-flex h-11 w-11 items-center justify-center border border-[#263D59] bg-[#071426]/65 text-[#E8E1D2] transition-colors hover:border-[#B89A62]/70 md:hidden"
           >
-            {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            {mobileOpen ? <X className="h-4.5 w-4.5" /> : <Menu className="h-4.5 w-4.5" />}
           </button>
         </div>
       </div>
@@ -184,8 +201,9 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* Minimal Mobile Navigation Drawer */}
       {mobileOpen && (
         <nav
+          id="atlas-mobile-nav"
           aria-label="Mobile Atlas Navigation"
-          className="border-t border-[#263D59]/60 bg-[#030914] px-6 py-5 md:hidden"
+          className="atlas-reveal-in safe-pb border-t border-[#263D59]/60 bg-[#030914]/98 px-6 py-4 backdrop-blur-md md:hidden"
         >
           <ul className="flex flex-col divide-y divide-[#263D59]/40">
             {ATLAS_NAV_ITEMS.map((item) => {
@@ -210,17 +228,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                         handleLinkClick(item.id);
                       }
                     }}
-                    className={`flex items-center justify-between py-3.5 text-sm tracking-[0.12em] uppercase ${
-                      isHandbook || isActive ? 'text-[#D5BD8B]' : 'text-[#E8E1D2]/80'
+                    className={`flex min-h-[48px] items-center justify-between py-3 text-sm tracking-[0.12em] uppercase transition-colors ${
+                      isHandbook || isActive ? 'text-[#D5BD8B]' : 'text-[#E8E1D2]/82 hover:text-[#F3EDE0]'
                     }`}
                   >
-                    <span className="inline-flex items-center gap-2">
+                    <span className="inline-flex items-center gap-2.5">
                       {isHandbook && (
                         <BookOpen className="h-4 w-4 text-[#D5BD8B]" aria-hidden="true" />
                       )}
                       <span>{item.label}</span>
                     </span>
-                    <span className="font-mono text-[11px] text-[#B89A62]/75">
+                    <span className="font-mono text-[11px] tabular-nums text-[#B89A62]/75">
                       {item.roman}
                     </span>
                   </a>

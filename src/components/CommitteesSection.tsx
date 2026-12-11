@@ -44,16 +44,17 @@ export const CommitteesSection: React.FC = () => {
     const stopCtx = createAtlasScrollContext(section, () => {
       gsap.fromTo(
         '[data-committees-stagger]',
-        { y: 22, opacity: 0 },
+        { y: 18, opacity: 0 },
         {
           y: 0,
           opacity: 1,
-          duration: 0.7,
-          stagger: 0.12,
+          duration: 0.6,
+          stagger: 0.09,
           ease: 'power3.out',
+          clearProps: 'transform,opacity',
           scrollTrigger: {
             trigger: section,
-            start: 'top 78%',
+            start: 'top 90%',
             once: true,
           },
         }
@@ -169,7 +170,7 @@ export const CommitteesSection: React.FC = () => {
                       e.preventDefault();
                       navigate('/learn');
                     }}
-                    className="atlas-btn-gold inline-flex items-center gap-3 bg-[#071426] px-6 py-3.5 font-sans text-xs font-medium tracking-[0.16em] text-[#E8E1D2] uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
+                    className="atlas-btn-gold inline-flex min-h-[46px] items-center gap-3 bg-[#071426] px-6 py-3 font-sans text-xs font-medium tracking-[0.16em] text-[#E8E1D2] uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
                   >
                     <span>Study the MUN Delegate Handbook</span>
                     <ArrowRight className="atlas-btn-arrow h-4 w-4 text-[#D5BD8B]" />

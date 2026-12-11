@@ -57,11 +57,12 @@ export const ContactSection: React.FC = () => {
           y: 0,
           opacity: 1,
           duration: 0.55,
-          stagger: 0.08,
+          stagger: 0.07,
           ease: 'power3.out',
+          clearProps: 'transform,opacity',
           scrollTrigger: {
             trigger: section,
-            start: 'top 84%',
+            start: 'top 90%',
             once: true,
           },
         }
@@ -195,7 +196,8 @@ export const ContactSection: React.FC = () => {
                   href={LISMUN_GMAIL_COMPOSE_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="atlas-btn-gold inline-flex min-h-[44px] items-center justify-center gap-2.5 bg-[#071426] px-6 py-3 font-sans text-xs font-medium tracking-[0.16em] text-[#F3EDE0] uppercase whitespace-nowrap shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
+                  aria-label={`Compose an email to ${LISMUN_CONTACT_EMAIL} in Gmail (opens in a new tab)`}
+                  className="atlas-btn-gold inline-flex min-h-[46px] items-center justify-center gap-2.5 bg-[#071426] px-6 py-3 font-sans text-xs font-medium tracking-[0.16em] text-[#F3EDE0] uppercase whitespace-nowrap shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
                 >
                   <Mail className="h-4 w-4 text-[#D5BD8B]" aria-hidden="true" />
                   <span>Open in Gmail</span>
@@ -206,7 +208,7 @@ export const ContactSection: React.FC = () => {
                   type="button"
                   onClick={handleCopyEmail}
                   aria-live="polite"
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 border border-[#263D59] bg-[#030914]/70 px-5 py-3 font-mono text-xs tracking-[0.14em] text-[#D5BD8B] uppercase whitespace-nowrap shrink-0 transition-colors duration-200 hover:border-[#B89A62] hover:text-[#F3EDE0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
+                  className="atlas-tactile inline-flex min-h-[46px] items-center justify-center gap-2 border border-[#263D59] bg-[#030914]/70 px-5 py-3 font-mono text-xs tracking-[0.14em] text-[#D5BD8B] uppercase whitespace-nowrap shrink-0 transition-colors duration-200 hover:border-[#B89A62] hover:text-[#F3EDE0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
                 >
                   {copied ? (
                     <>

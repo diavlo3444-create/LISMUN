@@ -36,7 +36,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
       const tl = gsap.timeline({
         scrollTrigger: {
           trigger: footer,
-          start: 'top 84%',
+          start: 'top 90%',
           once: true,
         },
       });
@@ -70,7 +70,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
   return (
     <footer
       ref={footerRef}
-      className="relative z-[2] border-t border-[#B89A62]/35 bg-[radial-gradient(ellipse_60%_40%_at_50%_0%,rgba(131,181,237,0.06),transparent_65%)] bg-[#020710] pt-14 pb-12"
+      className="relative z-[2] border-t border-[#B89A62]/35 bg-[radial-gradient(ellipse_60%_40%_at_50%_0%,rgba(131,181,237,0.06),transparent_65%)] bg-[#020710] pt-14 pb-[calc(3rem+env(safe-area-inset-bottom,0px))]"
     >
       <OrnamentalGoldDivider label="Finis · Session I" className="mb-14" />
       <div className="mx-auto max-w-[1440px] px-6 md:px-10">
@@ -110,7 +110,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
             <button
               type="button"
               onClick={onReplayIntro}
-              className="mt-6 inline-flex items-center gap-2 border border-[#263D59] px-4 py-2 font-mono text-[11px] tracking-[0.16em] text-[#D5BD8B] uppercase transition-colors hover:border-[#B89A62] hover:text-[#E8E1D2]"
+              className="atlas-tactile mt-6 inline-flex min-h-[44px] items-center gap-2 border border-[#263D59] px-4 py-2.5 font-mono text-[11px] tracking-[0.16em] text-[#D5BD8B] uppercase transition-colors hover:border-[#B89A62] hover:text-[#E8E1D2]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Replay Atlas Intro</span>
@@ -199,9 +199,9 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-col items-center justify-between gap-4 border-t border-[#263D59]/45 pt-8 font-mono text-[11px] tracking-[0.14em] text-[#E8E1D2]/45 sm:flex-row">
-          <p>© {new Date().getFullYear()} Leadership International School MUN · Riyadh, Saudi Arabia.</p>
-          <div className="flex flex-wrap items-center justify-center gap-5">
+        <div className="flex flex-col items-center justify-between gap-4 border-t border-[#263D59]/45 pt-8 font-mono text-[11px] tracking-[0.14em] text-[#E8E1D2]/50 sm:flex-row">
+          <p className="tabular-nums">© {new Date().getFullYear()} Leadership International School MUN · Riyadh, Saudi Arabia.</p>
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
             <a
               href="/apply"
               onClick={(e) => {
@@ -209,7 +209,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
                 e.preventDefault();
                 onNavigate('apply');
               }}
-              className="hover:text-[#D5BD8B]"
+              className="inline-flex min-h-[40px] items-center hover:text-[#D5BD8B]"
             >
               Team Member Applications
             </a>
@@ -219,9 +219,9 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
                 e.preventDefault();
                 navigate('/login');
               }}
-              className="hover:text-[#D5BD8B]"
+              className="inline-flex min-h-[40px] items-center hover:text-[#D5BD8B]"
             >
-              Staff & Secretariat Login
+              Staff &amp; Secretariat Login
             </a>
             <a
               href="/privacy"
@@ -229,7 +229,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
                 e.preventDefault();
                 navigate('/privacy');
               }}
-              className="hover:text-[#D5BD8B]"
+              className="inline-flex min-h-[40px] items-center hover:text-[#D5BD8B]"
             >
               Privacy
             </a>
@@ -239,7 +239,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({
                 e.preventDefault();
                 navigate('/terms');
               }}
-              className="hover:text-[#D5BD8B]"
+              className="inline-flex min-h-[40px] items-center hover:text-[#D5BD8B]"
             >
               Terms
             </a>

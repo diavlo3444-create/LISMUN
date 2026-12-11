@@ -94,7 +94,7 @@ export const ExperienceSection: React.FC = () => {
             <h2 className="mt-3 font-display text-4xl leading-[1.06] font-medium text-[#E8E1D2] text-balance md:text-5xl">
               Delegate Handbook
             </h2>
-            <p className="mt-5 max-w-lg font-sans text-base leading-relaxed text-[#E8E1D2]/74">
+            <p className="atlas-prose mt-5 max-w-lg font-sans text-base leading-relaxed text-[#E8E1D2]/76">
               Whether this is your first committee session or your fifth conference,
               the Delegate Handbook walks through every rule, motion, document, and
               parliamentary phrase in plain language.
@@ -129,7 +129,7 @@ export const ExperienceSection: React.FC = () => {
               <a
                 href="/learn"
                 onClick={handleOpenGuide}
-                className="atlas-btn-gold inline-flex items-center gap-3 bg-[#071426] px-6 py-3.5 font-sans text-xs font-medium tracking-[0.16em] text-[#E8E1D2] uppercase whitespace-nowrap shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
+                className="atlas-btn-gold inline-flex min-h-[46px] items-center gap-3 bg-[#071426] px-6 py-3 font-sans text-xs font-medium tracking-[0.16em] text-[#E8E1D2] uppercase whitespace-nowrap shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
               >
                 <BookOpen className="h-4 w-4 text-[#D5BD8B]" aria-hidden="true" />
                 <span>Open Beginner’s Guide</span>

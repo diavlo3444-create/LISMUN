@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Check } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Check, Eye, EyeOff } from 'lucide-react';
 import { apiRequest } from '../client/api';
 import { useAuth } from '../client/AuthContext';
 import { navigate } from '../client/router';
@@ -10,6 +10,8 @@ export const TeamMemberSignupPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -84,8 +86,12 @@ export const TeamMemberSignupPage: React.FC = () => {
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4 border-t border-[#263D59]/55 pt-5">
           {error && (
-            <div className="border border-[#DC2626]/55 bg-[#16080D] p-3 text-xs text-[#FCA5A5]">
-              {error}
+            <div
+              role="alert"
+              className="atlas-reveal-in flex items-start gap-2 border border-[#DC2626]/55 bg-[#16080D] p-3 text-xs text-[#FCA5A5]"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
             </div>
           )}
 
@@ -104,7 +110,7 @@ export const TeamMemberSignupPage: React.FC = () => {
               placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="portal-input mt-1.5"
+              className="portal-input mt-1.5 min-h-[44px]"
             />
           </div>
 
@@ -115,18 +121,28 @@ export const TeamMemberSignupPage: React.FC = () => {
             >
               Password (10–128 Characters)
             </label>
-            <input
-              id="team-signup-password"
-              required
-              type="password"
-              autoComplete="new-password"
-              minLength={10}
-              maxLength={128}
-              placeholder="Create a strong password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="portal-input mt-1.5"
-            />
+            <div className="relative mt-1.5">
+              <input
+                id="team-signup-password"
+                required
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                minLength={10}
+                maxLength={128}
+                placeholder="Create a strong password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="portal-input min-h-[44px] pr-11"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#E8E1D2]/55 transition-colors hover:text-[#D5BD8B]"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           <div>
@@ -136,24 +152,34 @@ export const TeamMemberSignupPage: React.FC = () => {
             >
               Confirm Password
             </label>
-            <input
-              id="team-signup-confirm"
-              required
-              type="password"
-              autoComplete="new-password"
-              minLength={10}
-              maxLength={128}
-              placeholder="Re-enter your password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className="portal-input mt-1.5"
-            />
+            <div className="relative mt-1.5">
+              <input
+                id="team-signup-confirm"
+                required
+                type={showConfirmPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                minLength={10}
+                maxLength={128}
+                placeholder="Re-enter your password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="portal-input min-h-[44px] pr-11"
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword((v) => !v)}
+                aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#E8E1D2]/55 transition-colors hover:text-[#D5BD8B]"
+              >
+                {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="portal-btn-primary w-full py-3"
+            className="portal-btn-primary min-h-[44px] w-full py-3"
           >
             {loading ? 'Creating Staff Account...' : 'Create Account & Sign In'}
           </button>
@@ -191,6 +217,7 @@ export const EbSignupPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [phone, setPhone] = useState('');
   const [ebRole, setEbRole] = useState<'co_head' | 'designer' | 'marketing'>('co_head');
   const [gender, setGender] = useState<'male' | 'female'>('male');
@@ -280,33 +307,40 @@ export const EbSignupPage: React.FC = () => {
         ) : (
           <form onSubmit={handleSubmit} className="mt-5 space-y-3.5 border-t border-[#263D59]/55 pt-5">
             {error && (
-              <div className="border border-[#DC2626]/55 bg-[#16080D] p-3 text-xs text-[#FCA5A5]">
-                {error}
+              <div
+                role="alert"
+                className="atlas-reveal-in flex items-start gap-2 border border-[#DC2626]/55 bg-[#16080D] p-3 text-xs text-[#FCA5A5]"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{error}</span>
               </div>
             )}
             <input
               required
               type="email"
+              aria-label="EB Email Address"
               placeholder="EB Email Address *"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="portal-input"
+              className="portal-input min-h-[44px]"
             />
             {mode !== 'allowlist' && (
               <input
                 required
+                aria-label="Full Name"
                 placeholder="Full Name *"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="portal-input"
+                className="portal-input min-h-[44px]"
               />
             )}
             {mode === 'reusable_link' && (
               <>
                 <select
+                  aria-label="Executive Board Role"
                   value={ebRole}
                   onChange={(e) => setEbRole(e.target.value as 'co_head' | 'designer' | 'marketing')}
-                  className="portal-select"
+                  className="portal-select min-h-[44px]"
                 >
                   <option value="co_head">Co-Head</option>
                   <option value="designer">Designer</option>
@@ -315,9 +349,10 @@ export const EbSignupPage: React.FC = () => {
                 {ebRole === 'co_head' && (
                   <select
                     required
+                    aria-label="Reporting Department Head"
                     value={reportingHeadId}
                     onChange={(e) => setReportingHeadId(e.target.value)}
-                    className="portal-select"
+                    className="portal-select min-h-[44px]"
                   >
                     <option value="">Select Reporting Department Head *</option>
                     {activeHeads.map((h) => (
@@ -328,35 +363,48 @@ export const EbSignupPage: React.FC = () => {
                   </select>
                 )}
                 <select
+                  aria-label="Division"
                   value={gender}
                   onChange={(e) => setGender(e.target.value as 'male' | 'female')}
-                  className="portal-select"
+                  className="portal-select min-h-[44px]"
                 >
                   <option value="male">Male Division</option>
                   <option value="female">Female Division</option>
                 </select>
                 <input
                   required
+                  aria-label="Unique Mobile Phone"
                   placeholder="Unique Mobile Phone (7–15 digits) *"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="portal-input font-mono"
+                  className="portal-input min-h-[44px] font-mono"
                 />
               </>
             )}
-            <input
-              required
-              type="password"
-              minLength={10}
-              placeholder="Password (10–128 chars) *"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="portal-input"
-            />
+            <div className="relative">
+              <input
+                required
+                type={showPassword ? 'text' : 'password'}
+                minLength={10}
+                aria-label="Password"
+                placeholder="Password (10–128 chars) *"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="portal-input min-h-[44px] pr-11"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#E8E1D2]/55 transition-colors hover:text-[#D5BD8B]"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
             <button
               type="submit"
               disabled={loading}
-              className="portal-btn-primary w-full py-3"
+              className="portal-btn-primary min-h-[44px] w-full py-3"
             >
               {loading ? 'Provisioning EB Account...' : 'Complete EB Signup'}
             </button>
@@ -370,6 +418,7 @@ export const EbSignupPage: React.FC = () => {
 export const AccountSetupPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [done, setDone] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -423,16 +472,34 @@ export const AccountSetupPage: React.FC = () => {
           </div>
         ) : (
           <form onSubmit={completeSetup} className="mt-6 space-y-4 border-t border-[#263D59]/55 pt-5">
-            {error && <div className="border border-[#DC2626]/55 bg-[#16080D] p-3 text-xs text-[#FCA5A5]">{error}</div>}
+            {error && (
+              <div
+                role="alert"
+                className="atlas-reveal-in flex items-start gap-2 border border-[#DC2626]/55 bg-[#16080D] p-3 text-xs text-[#FCA5A5]"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{error}</span>
+              </div>
+            )}
             <div>
-              <label className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase">Registered Email</label>
-              <input required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="portal-input mt-1.5" placeholder="your registered email" />
+              <label htmlFor="setup-email" className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase">Registered Email</label>
+              <input id="setup-email" required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="portal-input mt-1.5 min-h-[44px]" placeholder="your registered email" />
             </div>
             <div>
-              <label className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase">New Password (10–128 characters)</label>
-              <input required type="password" autoComplete="new-password" minLength={10} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} className="portal-input mt-1.5" placeholder="Create a strong password" />
+              <label htmlFor="setup-password" className="block font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase">New Password (10–128 characters)</label>
+              <div className="relative mt-1.5">
+                <input id="setup-password" required type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={10} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} className="portal-input min-h-[44px] pr-11" placeholder="Create a strong password" />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#E8E1D2]/55 transition-colors hover:text-[#D5BD8B]"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
-            <button type="submit" disabled={loading} className="portal-btn-primary w-full py-3">
+            <button type="submit" disabled={loading} className="portal-btn-primary min-h-[44px] w-full py-3">
               {loading ? 'Please wait...' : 'Set Password & Activate'}
             </button>
           </form>
@@ -444,6 +511,7 @@ export const AccountSetupPage: React.FC = () => {
 export const HeadSetupPage: React.FC = () => {
   const [token] = useState(() => new URLSearchParams(window.location.search).get('token') || '');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
 
@@ -475,24 +543,35 @@ export const HeadSetupPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/head-login')}
-              className="portal-btn-primary w-full py-2.5"
+              className="portal-btn-primary min-h-[44px] w-full py-2.5"
             >
               Go to Head Login
             </button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-6 space-y-4 border-t border-[#263D59]/55 pt-5">
-            {error && <p className="text-xs text-[#FCA5A5]">{error}</p>}
-            <input
-              required
-              type="password"
-              minLength={10}
-              placeholder="New Password (10+ characters)"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="portal-input"
-            />
-            <button type="submit" className="portal-btn-primary w-full py-3">
+            {error && <p role="alert" className="text-xs text-[#FCA5A5]">{error}</p>}
+            <div className="relative">
+              <input
+                required
+                aria-label="New Password"
+                type={showPassword ? 'text' : 'password'}
+                minLength={10}
+                placeholder="New Password (10+ characters)"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="portal-input min-h-[44px] pr-11"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#E8E1D2]/55 transition-colors hover:text-[#D5BD8B]"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+            <button type="submit" className="portal-btn-primary min-h-[44px] w-full py-3">
               Set Password &amp; Activate
             </button>
           </form>

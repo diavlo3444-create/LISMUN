@@ -20,28 +20,128 @@
 @layer base {
   :root {
     color-scheme: dark;
+
+    /* Perceptual OKLCH color scale matching Living Atlas palette */
+    --atlas-void-oklch: oklch(14.5% 0.032 256);
+    --atlas-navy-oklch: oklch(19.8% 0.044 252);
+    --atlas-slate-oklch: oklch(24.2% 0.052 250);
+    --atlas-blue-oklch: oklch(36.2% 0.056 248);
+    --atlas-babyblue-oklch: oklch(75.8% 0.105 248);
+    --atlas-gold-oklch: oklch(69.5% 0.078 82);
+    --atlas-champagne-oklch: oklch(79.2% 0.072 82);
+    --atlas-ivory-oklch: oklch(90.6% 0.018 85);
+    --atlas-crimson-oklch: oklch(34.5% 0.125 18);
+
+    /* Intentional Motion Timing & Easing Tokens */
+    --motion-instant: 90ms;
+    --motion-micro: 150ms;
+    --motion-small: 220ms;
+    --motion-modal: 240ms;
+    --motion-page: 300ms;
+    --motion-large: 460ms;
+    --motion-ambient: 2600ms;
+
+    --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-elastic: cubic-bezier(0.34, 1.45, 0.64, 1);
   }
 
   html {
     background-color: #030914;
+    background-color: var(--atlas-void-oklch);
     color: #E8E1D2;
+    color: var(--atlas-ivory-oklch);
     font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: rgba(184, 154, 98, 0.16);
   }
 
   body {
     background-color: #030914;
+    background-color: var(--atlas-void-oklch);
     color: #E8E1D2;
-    overflow-x: hidden;
+    color: var(--atlas-ivory-oklch);
+    overflow-x: clip;
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-serif);
-    letter-spacing: 0.01em;
+    font-kerning: normal;
+    text-rendering: optimizeLegibility;
+    letter-spacing: 0.008em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  /* Global crisp keyboard focus visibility outside portal overrides */
+  :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid #D5BD8B;
+    outline-offset: 2px;
+  }
+}
+
+/* Typographic hierarchy & safe-area utilities */
+.atlas-prose {
+  max-width: 65ch;
+  line-height: 1.72;
+  text-wrap: pretty;
+}
+
+.type-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+.type-label {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  line-height: 1.35;
+}
+
+.type-meta {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+.safe-pt {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-pb {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.safe-px {
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+}
+
+.atlas-tactile {
+  transition:
+    transform var(--motion-micro) var(--ease-elastic),
+    border-color var(--motion-small) var(--ease-out-expo),
+    background-color var(--motion-small) var(--ease-out-expo),
+    color var(--motion-small) var(--ease-out-expo),
+    box-shadow var(--motion-small) var(--ease-out-expo);
+}
+
+.atlas-tactile:active:not(:disabled) {
+  transform: scale(0.978) translateY(1px);
+  transition-duration: var(--motion-instant);
 }
 
 /* Subtle engraved atlas parchment grain & coordinate grid overlay */
@@ -65,10 +165,10 @@
   position: relative;
   border: 1px solid rgba(213, 189, 139, 0.45);
   box-shadow: 0 0 0 1px rgba(131, 181, 237, 0.08), inset 0 1px 0 rgba(213, 189, 139, 0.14);
-  transition: border-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: border-color var(--motion-small) var(--ease-out-expo),
+    background-color var(--motion-small) var(--ease-out-expo),
+    box-shadow var(--motion-small) var(--ease-out-expo),
+    transform var(--motion-micro) var(--ease-elastic);
 }
 
 .atlas-btn-gold::before {
@@ -78,13 +178,19 @@
   border: 1px solid #D5BD8B;
   transform: scaleX(0);
   transform-origin: left center;
-  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 280ms var(--ease-out-expo);
   pointer-events: none;
 }
 
 .atlas-btn-gold:hover,
 .atlas-btn-gold:focus-visible {
   box-shadow: 0 10px 28px -12px rgba(131, 181, 237, 0.32), 0 0 18px -6px rgba(213, 189, 139, 0.26);
+  transform: translateY(-1px);
+}
+
+.atlas-btn-gold:active:not(:disabled) {
+  transform: scale(0.98) translateY(0.5px);
+  transition-duration: var(--motion-instant);
 }
 
 .atlas-btn-gold:hover::before,
@@ -98,7 +204,7 @@
 }
 
 .atlas-btn-arrow {
-  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--motion-small) var(--ease-elastic);
 }
 
 /* Luxurious Navy + Gold + Baby-Blue Card Surface */
@@ -495,7 +601,7 @@
   .portal-btn-primary:active:not(:disabled),
   .portal-btn-secondary:active:not(:disabled),
   .portal-btn-danger:active:not(:disabled) {
-    transform: translateY(1px);
+    transform: scale(0.985) translateY(1px);
   }
 
   .portal-btn-secondary {

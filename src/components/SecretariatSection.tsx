@@ -272,7 +272,7 @@ export const SecretariatSection: React.FC = () => {
                     prev === item.pieceType ? null : item.pieceType
                   )
                 }
-                className={`flex flex-col justify-between border p-3.5 text-left transition-colors ${
+                className={`atlas-tactile flex min-h-[44px] flex-col justify-between border p-3.5 text-left transition-colors ${
                   isActive
                     ? 'border-[#D5BD8B] bg-[#0F2442]'
                     : 'border-[#B89A62]/25 bg-[#050F1F]/90 hover:border-[#83B5ED]/55 hover:bg-[#08162C]'
@@ -488,7 +488,7 @@ export const SecretariatSection: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleSelectBoardTarget(null, null)}
-                      className="inline-flex items-center gap-1.5 border border-[#B89A62]/40 bg-[#071426] px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] text-[#D5BD8B] uppercase transition-colors hover:border-[#D5BD8B] hover:text-[#F0DFB8] whitespace-nowrap shrink-0"
+                      className="atlas-tactile inline-flex min-h-[40px] items-center gap-1.5 border border-[#B89A62]/40 bg-[#071426] px-3 py-1.5 font-mono text-[10px] tracking-[0.12em] text-[#D5BD8B] uppercase transition-colors hover:border-[#D5BD8B] hover:text-[#F0DFB8] whitespace-nowrap shrink-0"
                     >
                       <Maximize2 className="h-3 w-3" />
                       <span>Return to Full Board</span>
@@ -615,7 +615,7 @@ export const SecretariatSection: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => stepMember(-1)}
-                    className="inline-flex items-center gap-1.5 border border-[#263D59] bg-[#071426] px-3.5 py-2 font-mono text-[11px] tracking-[0.12em] text-[#E8E1D2]/85 uppercase transition-colors hover:border-[#D5BD8B] hover:text-[#D5BD8B] whitespace-nowrap shrink-0"
+                    className="atlas-tactile inline-flex min-h-[44px] items-center gap-1.5 border border-[#263D59] bg-[#071426] px-3.5 py-2 font-mono text-[11px] tracking-[0.12em] text-[#E8E1D2]/85 uppercase transition-colors hover:border-[#D5BD8B] hover:text-[#D5BD8B] whitespace-nowrap shrink-0"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" />
                     <span>Previous</span>
@@ -626,7 +626,7 @@ export const SecretariatSection: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => stepMember(1)}
-                    className="inline-flex items-center gap-1.5 border border-[#263D59] bg-[#071426] px-3.5 py-2 font-mono text-[11px] tracking-[0.12em] text-[#E8E1D2]/85 uppercase transition-colors hover:border-[#D5BD8B] hover:text-[#D5BD8B] whitespace-nowrap shrink-0"
+                    className="atlas-tactile inline-flex min-h-[44px] items-center gap-1.5 border border-[#263D59] bg-[#071426] px-3.5 py-2 font-mono text-[11px] tracking-[0.12em] text-[#E8E1D2]/85 uppercase transition-colors hover:border-[#D5BD8B] hover:text-[#D5BD8B] whitespace-nowrap shrink-0"
                   >
                     <span>Next</span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -745,7 +745,7 @@ export const SecretariatSection: React.FC = () => {
               role="tab"
               aria-selected={activeDepartment === 'ALL'}
               onClick={() => setActiveDepartment('ALL')}
-              className={`border px-3 py-1.5 font-mono text-[11px] tracking-[0.12em] uppercase transition-colors whitespace-nowrap shrink-0 ${
+              className={`atlas-tactile min-h-[40px] border px-3 py-1.5 font-mono text-[11px] tracking-[0.12em] uppercase transition-colors whitespace-nowrap shrink-0 ${
                 activeDepartment === 'ALL'
                   ? 'border-[#D5BD8B] bg-[#0F2442] text-[#F0DFB8]'
                   : 'border-[#B89A62]/20 bg-[#040D1B] text-[#E8E1D2]/70 hover:border-[#B89A62]/50 hover:text-[#E8E1D2]'
@@ -762,7 +762,7 @@ export const SecretariatSection: React.FC = () => {
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveDepartment(dept)}
-                  className={`border px-3 py-1.5 font-mono text-[11px] tracking-[0.12em] uppercase transition-colors whitespace-nowrap shrink-0 ${
+                  className={`atlas-tactile min-h-[40px] border px-3 py-1.5 font-mono text-[11px] tracking-[0.12em] uppercase transition-colors whitespace-nowrap shrink-0 ${
                     selected
                       ? 'border-[#D5BD8B] bg-[#0F2442] text-[#F0DFB8]'
                       : 'border-[#B89A62]/20 bg-[#040D1B] text-[#E8E1D2]/70 hover:border-[#B89A62]/50 hover:text-[#E8E1D2]'

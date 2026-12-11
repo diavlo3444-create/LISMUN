@@ -3,7 +3,9 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Check,
   ChevronDown,
+  Copy,
   Lightbulb,
   Search,
   X,
@@ -122,9 +124,9 @@ const CategoryFilterButton: React.FC<{
     type="button"
     onClick={onClick}
     aria-pressed={active}
-    className={`border px-3 py-1.5 font-sans text-xs tracking-[0.06em] whitespace-nowrap shrink-0 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B] ${
+    className={`atlas-tactile min-h-[40px] border px-3.5 py-1.5 font-sans text-xs tracking-[0.06em] whitespace-nowrap shrink-0 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B] ${
       active
-        ? 'border-[#D5BD8B] bg-[#D5BD8B]/12 text-[#D5BD8B]'
+        ? 'border-[#D5BD8B] bg-[#D5BD8B]/14 text-[#D5BD8B]'
         : 'border-[#263D59] text-[#E8E1D2]/75 hover:border-[#B89A62]/70 hover:text-[#E8E1D2]'
     }`}
   >
@@ -136,6 +138,7 @@ export const MunGuidePage: React.FC = () => {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [copiedPhraseKey, setCopiedPhraseKey] = useState<string | null>(null);
   const pendingScrollIdRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -213,6 +216,35 @@ export const MunGuidePage: React.FC = () => {
     navigate(target);
   };
 
+  const handleCopyPhrase = async (situation: string, phrase: string) => {
+    const clean = phrase.replace(/^["“]|["”]$/g, '');
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(clean);
+        setCopiedPhraseKey(situation);
+        window.setTimeout(() => setCopiedPhraseKey((cur) => (cur === situation ? null : cur)), 2000);
+        return;
+      }
+    } catch {
+      // Fallback below
+    }
+    const ta = document.createElement('textarea');
+    ta.value = clean;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      if (document.execCommand('copy')) {
+        setCopiedPhraseKey(situation);
+        window.setTimeout(() => setCopiedPhraseKey((cur) => (cur === situation ? null : cur)), 2000);
+      }
+    } finally {
+      document.body.removeChild(ta);
+    }
+  };
+
   return (
     <div className="relative min-h-screen overflow-x-clip bg-[#030914] text-[#E8E1D2]">
       <div
@@ -220,23 +252,23 @@ export const MunGuidePage: React.FC = () => {
         className="atlas-engraving-grid pointer-events-none absolute inset-0 opacity-60"
       />
 
-      <header className="sticky top-0 z-40 border-b border-[#263D59]/55 bg-[#030914]/96 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-[1100px] items-center justify-between gap-4 px-6">
+      <header className="safe-pt sticky top-0 z-40 border-b border-[#263D59]/55 bg-[#030914]/95 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1100px] items-center justify-between gap-4 px-5 sm:px-6">
           <a
             href="/"
             onClick={(e) => handleLinkNavigation(e, '/')}
-            className="inline-flex items-center gap-2 font-sans text-xs font-medium tracking-[0.14em] text-[#E8E1D2]/80 uppercase whitespace-nowrap shrink-0 transition-colors hover:text-[#D5BD8B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
+            className="inline-flex min-h-[44px] items-center gap-2 font-sans text-xs font-medium tracking-[0.14em] text-[#E8E1D2]/80 uppercase whitespace-nowrap shrink-0 transition-colors hover:text-[#D5BD8B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             <span>LISMUN Riyadh</span>
           </a>
-          <p className="font-mono text-[11px] tracking-[0.2em] text-[#B89A62] uppercase whitespace-nowrap shrink-0">
+          <p className="truncate font-mono text-[11px] tracking-[0.2em] text-[#B89A62] uppercase">
             Delegate Handbook · Beginner’s Guide
           </p>
         </div>
       </header>
 
-      <main className="relative z-[2] mx-auto max-w-[1100px] px-6 pb-24">
+      <main className="safe-pb relative z-[2] mx-auto max-w-[1100px] px-5 pb-24 sm:px-6">
         <article>
           <section className="pt-12 pb-10 md:pt-18">
             <nav aria-label="Breadcrumb" className="mb-5 flex items-center gap-2 font-mono text-[11px] tracking-[0.16em] text-[#E8E1D2]/60 uppercase">
@@ -280,7 +312,7 @@ export const MunGuidePage: React.FC = () => {
                 <a
                   key={href}
                   href={href}
-                  className="border border-[#263D59]/80 bg-[#071426]/70 px-3 py-1.5 font-mono text-[11px] tracking-[0.12em] text-[#83B5ED] uppercase transition-colors hover:border-[#B89A62] hover:text-[#D5BD8B]"
+                  className="atlas-tactile inline-flex min-h-[40px] items-center border border-[#263D59]/80 bg-[#071426]/70 px-3.5 py-1.5 font-mono text-[11px] tracking-[0.12em] text-[#83B5ED] uppercase transition-colors hover:border-[#B89A62] hover:text-[#D5BD8B]"
                 >
                   {label}
                 </a>
@@ -407,7 +439,7 @@ export const MunGuidePage: React.FC = () => {
           <section
             id="glossary-search"
             aria-label="Search the guide"
-            className="sticky top-16 z-30 -mx-6 border-y border-[#263D59]/45 bg-[#030914]/95 px-6 py-4 backdrop-blur"
+            className="sticky top-16 z-30 -mx-5 border-y border-[#263D59]/45 bg-[#030914]/95 px-5 py-4 backdrop-blur-md sm:-mx-6 sm:px-6"
           >
             <div className="relative">
               <Search
@@ -418,16 +450,22 @@ export const MunGuidePage: React.FC = () => {
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && query) {
+                    e.preventDefault();
+                    setQuery('');
+                  }
+                }}
                 placeholder="Search any MUN term: position paper, bloc, yield, motion, resolution..."
-                aria-label="Search the MUN guide"
-                className="w-full border border-[#263D59] bg-[#071426] py-3 pr-10 pl-10 font-sans text-sm text-[#E8E1D2] placeholder:text-[#E8E1D2]/40 focus:border-[#D5BD8B] focus:outline-none"
+                aria-label="Search the MUN guide (press Escape to clear)"
+                className="min-h-[46px] w-full border border-[#263D59] bg-[#071426] py-3 pr-12 pl-10 font-sans text-sm text-[#E8E1D2] placeholder:text-[#E8E1D2]/40 transition-colors focus:border-[#D5BD8B] focus:outline-none"
               />
               {query && (
                 <button
                   type="button"
                   onClick={() => setQuery('')}
                   aria-label="Clear search"
-                  className="absolute top-1/2 right-3 -translate-y-1/2 text-[#E8E1D2]/60 hover:text-[#D5BD8B]"
+                  className="absolute top-1/2 right-1 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center text-[#E8E1D2]/65 transition-colors hover:text-[#D5BD8B]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -539,13 +577,13 @@ export const MunGuidePage: React.FC = () => {
                         {isOpen && (
                           <div
                             id={panelId}
-                            className="border-t border-[#263D59]/55 px-5 pt-4 pb-5"
+                            className="atlas-reveal-in border-t border-[#263D59]/55 px-5 pt-4 pb-5"
                           >
                             <div className="space-y-3">
                               {entry.details.map((paragraph) => (
                                 <p
                                   key={paragraph}
-                                  className="font-sans text-sm leading-relaxed text-[#E8E1D2]/82"
+                                  className="atlas-prose font-sans text-sm leading-relaxed text-[#E8E1D2]/84"
                                 >
                                   {paragraph}
                                 </p>
@@ -557,7 +595,7 @@ export const MunGuidePage: React.FC = () => {
                                 <p className="font-mono text-[10px] tracking-[0.18em] text-[#83B5ED] uppercase">
                                   Example
                                 </p>
-                                <p className="mt-1 font-sans text-sm leading-relaxed text-[#E8E1D2]/80">
+                                <p className="mt-1 font-sans text-sm leading-relaxed text-[#E8E1D2]/82">
                                   {entry.example}
                                 </p>
                               </div>
@@ -573,7 +611,7 @@ export const MunGuidePage: React.FC = () => {
                                   <p className="font-mono text-[10px] tracking-[0.18em] text-[#D5BD8B] uppercase">
                                     Beginner tip
                                   </p>
-                                  <p className="mt-1 font-sans text-sm leading-relaxed text-[#E8E1D2]/80">
+                                  <p className="mt-1 font-sans text-sm leading-relaxed text-[#E8E1D2]/82">
                                     {entry.tip}
                                   </p>
                                 </div>
@@ -581,7 +619,7 @@ export const MunGuidePage: React.FC = () => {
                             )}
 
                             {entry.aka && entry.aka.length > 0 && (
-                              <p className="mt-4 font-sans text-xs text-[#E8E1D2]/50">
+                              <p className="mt-4 font-sans text-xs text-[#E8E1D2]/55">
                                 Also called: {entry.aka.join(', ')}
                               </p>
                             )}
@@ -599,7 +637,7 @@ export const MunGuidePage: React.FC = () => {
                                       key={relatedId}
                                       type="button"
                                       onClick={() => jumpToEntry(relatedId)}
-                                      className="border border-[#263D59] px-2.5 py-1 font-sans text-xs text-[#E8E1D2]/80 transition-colors hover:border-[#B89A62] hover:text-[#D5BD8B]"
+                                      className="atlas-tactile min-h-[38px] border border-[#263D59] px-3 py-1 font-sans text-xs text-[#E8E1D2]/82 transition-colors hover:border-[#B89A62] hover:text-[#D5BD8B]"
                                     >
                                       {rel.term}
                                     </button>
@@ -683,19 +721,36 @@ export const MunGuidePage: React.FC = () => {
                     Phrases you can copy for your first session.
                   </p>
                   <dl className="mt-6 grid gap-3 md:grid-cols-2">
-                    {GUIDE_PHRASES.map((item) => (
-                      <div
-                        key={item.situation}
-                        className="border border-[#263D59]/70 bg-[#071426]/80 p-4"
-                      >
-                        <dt className="font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase">
-                          {item.situation}
-                        </dt>
-                        <dd className="mt-1.5 font-sans text-sm leading-relaxed text-[#E8E1D2]/85">
-                          {item.phrase}
-                        </dd>
-                      </div>
-                    ))}
+                    {GUIDE_PHRASES.map((item) => {
+                      const isCopied = copiedPhraseKey === item.situation;
+                      return (
+                        <div
+                          key={item.situation}
+                          className="flex items-start justify-between gap-3 border border-[#263D59]/70 bg-[#071426]/80 p-4 transition-colors hover:border-[#B89A62]/45"
+                        >
+                          <div className="min-w-0">
+                            <dt className="font-mono text-[10px] tracking-[0.18em] text-[#B89A62] uppercase">
+                              {item.situation}
+                            </dt>
+                            <dd className="mt-1.5 font-sans text-sm leading-relaxed text-[#E8E1D2]/85">
+                              {item.phrase}
+                            </dd>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyPhrase(item.situation, item.phrase)}
+                            aria-label={isCopied ? `Copied ${item.situation} phrase` : `Copy ${item.situation} phrase`}
+                            className="atlas-tactile inline-flex h-10 w-10 shrink-0 items-center justify-center border border-[#263D59] bg-[#030914] text-[#B89A62] transition-colors hover:border-[#D5BD8B] hover:text-[#F3EDE0]"
+                          >
+                            {isCopied ? (
+                              <Check className="h-4 w-4 text-[#86EFAC]" aria-hidden="true" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
                   </dl>
                 </section>
               </>
@@ -723,7 +778,7 @@ export const MunGuidePage: React.FC = () => {
                     <h3 className="font-display text-xl text-[#F3EDE0]">
                       {faq.question}
                     </h3>
-                    <p className="mt-2 font-sans text-sm leading-relaxed text-[#E8E1D2]/78">
+                    <p className="atlas-prose mt-2 font-sans text-sm leading-relaxed text-[#E8E1D2]/78">
                       {faq.answer}
                     </p>
                   </div>
@@ -737,7 +792,7 @@ export const MunGuidePage: React.FC = () => {
                   aria-hidden="true"
                   className="mt-0.5 h-5 w-5 shrink-0 text-[#B89A62]"
                 />
-                <p className="max-w-2xl font-sans text-sm leading-relaxed text-[#E8E1D2]/65">
+                <p className="atlas-prose font-sans text-sm leading-relaxed text-[#E8E1D2]/68">
                   {GUIDE_DISCLAIMER}
                 </p>
               </div>
@@ -745,15 +800,15 @@ export const MunGuidePage: React.FC = () => {
                 <a
                   href="/"
                   onClick={(e) => handleLinkNavigation(e, '/')}
-                  className="atlas-btn-gold inline-flex items-center gap-2 bg-[#071426] px-5 py-3 font-sans text-xs font-medium tracking-[0.14em] text-[#E8E1D2] uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
+                  className="atlas-btn-gold inline-flex min-h-[46px] items-center gap-2 bg-[#071426] px-5 py-3 font-sans text-xs font-medium tracking-[0.14em] text-[#E8E1D2] uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B]"
                 >
                   <span>Back to LISMUN Riyadh</span>
-                  <ArrowRight className="h-3.5 w-3.5 text-[#D5BD8B]" aria-hidden="true" />
+                  <ArrowRight className="atlas-btn-arrow h-3.5 w-3.5 text-[#D5BD8B]" aria-hidden="true" />
                 </a>
                 <a
                   href="/apply"
                   onClick={(e) => handleLinkNavigation(e, '/apply')}
-                  className="border border-[#263D59] bg-[#071426]/70 px-5 py-3 font-sans text-xs font-medium tracking-[0.14em] text-[#83B5ED] uppercase transition-colors hover:border-[#B89A62] hover:text-[#D5BD8B]"
+                  className="atlas-tactile inline-flex min-h-[46px] items-center border border-[#263D59] bg-[#071426]/70 px-5 py-3 font-sans text-xs font-medium tracking-[0.14em] text-[#83B5ED] uppercase transition-colors hover:border-[#B89A62] hover:text-[#D5BD8B]"
                 >
                   Organizing Team Applications
                 </a>

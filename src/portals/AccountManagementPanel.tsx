@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Edit3,
   FlaskConical,
@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../client/api';
 import { useAuth } from '../client/AuthContext';
-import { useToast, StatusLabel } from '../client/components/UiPrimitives';
+import { ConfirmDialog, useToast, StatusLabel } from '../client/components/UiPrimitives';
 import {
   ALL_PERMISSION_KEYS,
   SUPER_ADMIN_ONLY_KEYS,
@@ -120,6 +120,8 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   const [draft, setDraft] = useState<AccountDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState('');
+  const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<UserProfile | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const filteredAccounts = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -134,6 +136,23 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
       ].join(' ').toLowerCase().includes(query)
     );
   }, [accounts, search]);
+
+  useEffect(() => {
+    if (!editing) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving) {
+        setEditing(null);
+        setDraft(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [editing, saving]);
 
   const startEdit = (account: UserProfile) => {
     if (account.role === 'super_admin' || account.is_primary_super_admin) return;
@@ -299,20 +318,21 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
     }
   };
 
-  const deleteAccount = async (account: UserProfile) => {
-    if (account.role === 'super_admin' || account.is_primary_super_admin) return;
-    const confirmed = window.confirm(
-      'Permanently delete ' + account.full_name + ' (' + account.email + ')? Related conference records will be preserved where possible.'
-    );
-    if (!confirmed) return;
-    setBusyId(account.user_id);
+  const executeDeleteAccount = async () => {
+    if (!confirmDeleteTarget) return;
+    const target = confirmDeleteTarget;
+    if (target.role === 'super_admin' || target.is_primary_super_admin) return;
+    setDeleting(true);
+    setBusyId(target.user_id);
     try {
-      await apiRequest('/api/super-admin/accounts/' + account.user_id, { method: 'DELETE' });
-      addToast('Account deleted.', 'success');
+      await apiRequest('/api/super-admin/accounts/' + target.user_id, { method: 'DELETE' });
+      addToast(`Deleted account ${target.full_name}.`, 'success');
+      setConfirmDeleteTarget(null);
       await onReload();
     } catch (error) {
       addToast(error instanceof Error ? error.message : 'Account deletion failed.', 'error');
     } finally {
+      setDeleting(false);
       setBusyId('');
     }
   };
@@ -342,7 +362,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
             <h3 className="mt-1 font-display text-2xl font-medium text-[#edf3fb]">
               Account Management
             </h3>
-            <p className="mt-1 text-sm text-[#b8c8dc]/70">
+            <p className="mt-1 text-sm tabular-nums text-[#b8c8dc]/70">
               {accounts.length} accounts · {activeCount} active · individual permissions and access controls
             </p>
           </div>
@@ -352,8 +372,18 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Find a person, email, or department"
-              className="portal-input pl-9"
+              className="portal-input pl-9 pr-9"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Clear search"
+                className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-[#9bb0c8]/70 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </label>
         </div>
 
@@ -439,8 +469,8 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                               <button
                                 type="button"
                                 disabled={busy}
-                                onClick={() => void deleteAccount(account)}
-                                className="portal-btn-danger inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px]"
+                                onClick={() => setConfirmDeleteTarget(account)}
+                                className="portal-btn-danger inline-flex min-h-[34px] items-center gap-1.5 px-2.5 py-1 text-[10px]"
                               >
                                 <Trash2 className="h-3 w-3" />
                                 Delete
@@ -496,7 +526,13 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                   User ID: {editing.user_id}
                 </p>
               </div>
-              <button type="button" onClick={closeEditor} aria-label="Close editor" className="text-[#9bb0c8] hover:text-white">
+              <button
+                type="button"
+                onClick={closeEditor}
+                disabled={saving}
+                aria-label="Close editor"
+                className="-mr-2 inline-flex h-10 w-10 items-center justify-center text-[#9bb0c8] transition-colors hover:text-white disabled:opacity-40"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -660,16 +696,33 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
             )}
 
             <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-[#263D59]/65 pt-4">
-              <button type="button" onClick={closeEditor} disabled={saving} className="portal-btn-secondary">
+              <button type="button" onClick={closeEditor} disabled={saving} className="portal-btn-secondary min-h-[44px]">
                 Cancel
               </button>
-              <button type="submit" disabled={saving || Boolean(testSession)} className="portal-btn-primary min-w-32">
+              <button type="submit" disabled={saving || Boolean(testSession)} className="portal-btn-primary min-h-[44px] min-w-32">
                 {saving ? 'Saving…' : 'Save Account'}
               </button>
             </div>
           </form>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteTarget)}
+        title="Delete Team Account"
+        message={
+          confirmDeleteTarget
+            ? `Permanently delete ${confirmDeleteTarget.full_name} (${confirmDeleteTarget.email})? Related conference records will be preserved where possible.`
+            : ''
+        }
+        confirmLabel="Delete Account"
+        destructive
+        busy={deleting}
+        onCancel={() => {
+          if (!deleting) setConfirmDeleteTarget(null);
+        }}
+        onConfirm={() => void executeDeleteAccount()}
+      />
     </>
   );
 };

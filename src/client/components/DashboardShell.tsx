@@ -63,6 +63,15 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  useEffect(() => {
+    if (!mobileDrawerOpen && !qrModalOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [mobileDrawerOpen, qrModalOpen]);
+
   const openMyQr = async () => {
     setQrModalOpen(true);
     setQrLoading(true);
@@ -80,11 +89,11 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
 
   const sidebarContent = (
     <div className="portal-sidebar-inner flex h-full flex-col text-[#E8E1D2]">
-      <div className="portal-brand-block border-b border-[#263D59]/60 px-5 py-6">
+      <div className="portal-brand-block flex items-start justify-between gap-2 border-b border-[#263D59]/60 px-5 py-6">
         <button
           type="button"
           onClick={() => navigate('/')}
-          className="portal-wordmark block w-full text-left focus:outline-none"
+          className="portal-wordmark block min-w-0 flex-1 text-left focus:outline-none"
         >
           <p className="font-display font-semibold text-[#F3EDE0] whitespace-nowrap">
             LIS MUN
@@ -95,6 +104,14 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
           >
             {portalLabel}
           </p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileDrawerOpen(false)}
+          aria-label="Close navigation menu"
+          className="-mt-1 -mr-1 inline-flex h-10 w-10 shrink-0 items-center justify-center border border-[#263D59]/60 text-[#E8E1D2]/70 transition-colors hover:border-[#B89A62] hover:text-[#F3EDE0] lg:hidden"
+        >
+          <X className="h-4 w-4" />
         </button>
       </div>
 
@@ -122,7 +139,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                           setMobileDrawerOpen(false);
                         }}
                         aria-current={active ? 'page' : undefined}
-                        className={`portal-nav-item flex w-full items-center gap-3 px-3 py-2 text-left font-sans text-[12.5px] font-medium tracking-wide ${
+                        className={`portal-nav-item flex min-h-[42px] w-full items-center gap-3 px-3 py-2 text-left font-sans text-[12.5px] font-medium tracking-wide ${
                           active ? 'portal-nav-item-active' : ''
                         }`}
                       >
@@ -144,7 +161,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         })}
       </nav>
 
-      <div className="border-t border-[#263D59]/60 bg-[#030811]/75 p-4">
+      <div className="border-t border-[#263D59]/60 bg-[#030811]/75 p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="truncate font-sans text-xs font-medium text-[#F3EDE0]">
@@ -161,7 +178,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
           <button
             type="button"
             onClick={() => void signOut()}
-            className="portal-btn-secondary w-full py-2 text-[10px]"
+            className="portal-btn-secondary min-h-[40px] w-full py-2 text-[10px]"
           >
             <LogOut className="h-3 w-3 shrink-0" />
             <span>Sign Out</span>
@@ -188,7 +205,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
           onClick={() => setMobileDrawerOpen(false)}
         >
           <aside
-            className="portal-drawer-enter h-full w-[270px] border-r border-[#B89A62]/40"
+            className="portal-drawer-enter h-full w-[min(280px,85vw)] border-r border-[#B89A62]/40 pt-[env(safe-area-inset-top,0px)]"
             onClick={(e) => e.stopPropagation()}
           >
             {sidebarContent}
@@ -199,7 +216,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       {/* Main Content Area */}
       <div className="lg:pl-[270px]">
         {testSession && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D5BD8B]/45 bg-[#151005] px-5 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D5BD8B]/45 bg-[#151005] px-4 py-2.5 text-xs sm:px-5">
             <div className="flex items-center gap-2 font-mono text-[11px] text-[#D5BD8B]">
               <ShieldAlert className="h-4 w-4 shrink-0" />
               <span>
@@ -219,20 +236,20 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             <button
               type="button"
               onClick={() => void exitTestMode()}
-              className="portal-btn-primary py-1 text-[10px]"
+              className="portal-btn-primary min-h-[38px] py-1 text-[10px]"
             >
               Exit Preview
             </button>
           </div>
         )}
 
-        <header className="portal-topbar sticky top-0 z-20 flex h-[64px] items-center justify-between gap-6 border-b border-[#263D59]/55 px-4 md:px-8">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="portal-topbar sticky top-0 z-20 flex min-h-[64px] items-center justify-between gap-3 border-b border-[#263D59]/55 px-3 pt-[env(safe-area-inset-top,0px)] sm:gap-6 sm:px-4 md:px-8">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label="Open navigation menu"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center border border-[#263D59] bg-[#050E1C] text-[#E8E1D2] transition-colors hover:border-[#B89A62] lg:hidden"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center border border-[#263D59] bg-[#050E1C] text-[#E8E1D2] transition-colors hover:border-[#B89A62] lg:hidden"
             >
               <Menu className="h-4 w-4" />
             </button>
@@ -248,12 +265,12 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
             {actions}
             <button
               type="button"
               onClick={() => void openMyQr()}
-              className="portal-btn-primary py-1.5 text-[10px]"
+              className="portal-btn-primary min-h-[40px] py-1.5 text-[10px]"
             >
               <QrCode className="h-3.5 w-3.5 shrink-0" />
               <span>My QR</span>
@@ -261,7 +278,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
           </div>
         </header>
 
-        <main className="portal-main-stage mx-auto min-h-[calc(100vh-64px)] max-w-[1440px] px-4 py-6 md:px-8 md:py-8 xl:px-10">
+        <main className="portal-main-stage mx-auto min-h-[calc(100vh-64px)] max-w-[1440px] px-4 py-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] md:px-8 md:py-8 xl:px-10">
           <div key={activeTab} className="portal-panel-enter relative z-[1]">
             {children}
           </div>
@@ -273,6 +290,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         <div
           role="dialog"
           aria-modal="true"
+          aria-label="Conference Credential Pass"
           className="fixed inset-0 z-[70] flex items-center justify-center bg-[#02060E]/88 p-4 backdrop-blur-sm"
           onClick={() => setQrModalOpen(false)}
         >
@@ -288,7 +306,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                 type="button"
                 onClick={() => setQrModalOpen(false)}
                 aria-label="Close QR pass"
-                className="text-[#E8E1D2]/55 transition-colors hover:text-[#E8E1D2]"
+                className="-mr-2 inline-flex h-10 w-10 items-center justify-center text-[#E8E1D2]/60 transition-colors hover:text-[#E8E1D2]"
               >
                 <X className="h-4 w-4" />
               </button>

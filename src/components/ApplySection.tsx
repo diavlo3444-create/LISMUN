@@ -28,8 +28,8 @@ export const ApplySection: React.FC = () => {
               </h2>
             </div>
             <p className="max-w-md font-sans text-sm leading-relaxed text-[#E8E1D2]/75">
-              Choose your department—Media, Volunteers, Press, or Security—complete your
-              applicant profile, and submit your dossier directly on the page.
+              Select an organizing team—Media, Volunteers, Press, or Security—to
+              enter its dedicated step-by-step application dossier.
             </p>
           </div>
         </div>

@@ -223,6 +223,7 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
   const [spoofAdminId, setSpoofAdminId] = useState('');
   const [spoofNotes, setSpoofNotes] = useState('');
   const [deleteAppTarget, setDeleteAppTarget] = useState<ConferenceApplication | null>(null);
+  const [togglingDeptSlug, setTogglingDeptSlug] = useState<string | null>(null);
 
   // Account creation form
   const [newAccEmail, setNewAccEmail] = useState('');
@@ -341,6 +342,25 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    const anyModalOpen = Boolean(selectedApp || overrideTarget || spoofTarget);
+    if (!anyModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (spoofTarget) setSpoofTarget(null);
+        else if (overrideTarget) setOverrideTarget(null);
+        else if (selectedApp) setSelectedApp(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [selectedApp, overrideTarget, spoofTarget]);
 
   const navItems: ShellNavItem[] = [
     { id: 'overview', label: 'Overview & Statistics', group: 'Overview', icon: BarChart3 },
@@ -696,10 +716,21 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                     <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#B89A62]/75" />
                     <input
                       placeholder="Search applicant name, email, code..."
+                      aria-label="Search applications"
                       value={appSearch}
                       onChange={(e) => setAppSearch(e.target.value)}
-                      className="portal-input pl-9"
+                      className="portal-input pl-9 pr-9"
                     />
+                    {appSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setAppSearch('')}
+                        aria-label="Clear search"
+                        className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-[#E8E1D2]/55 hover:text-[#F3EDE0]"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                   <select
                     value={appFilterType}
@@ -726,7 +757,7 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                         key={tab.id}
                         type="button"
                         onClick={() => setAppFilterStatus(tab.id)}
-                        className={`border px-4 py-2 font-mono text-[10px] tracking-[0.12em] uppercase transition-colors ${appFilterStatus === tab.id ? 'border-[#D5BD8B] bg-[#D5BD8B]/10 text-[#F3EDE0]' : 'border-[#263D59] text-[#B9C6D8] hover:border-[#8CA2BD]'}`}
+                        className={`min-h-[40px] border px-4 py-2 font-mono text-[10px] tracking-[0.12em] tabular-nums uppercase transition-colors ${appFilterStatus === tab.id ? 'border-[#D5BD8B] bg-[#D5BD8B]/10 text-[#F3EDE0]' : 'border-[#263D59] text-[#B9C6D8] hover:border-[#8CA2BD]'}`}
                       >
                         {tab.label} ({tab.count})
                       </button>
@@ -891,15 +922,36 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                       </div>
                       <button
                         type="button"
+                        disabled={togglingDeptSlug === d.slug}
                         onClick={async () => {
-                          await apiRequest(`/api/departments/${d.slug}/registration`, {
-                            method: 'PATCH',
-                            body: { registration_open: !d.registration_open },
-                          });
-                          addToast(`Toggled ${d.name} registration.`, 'success');
-                          await loadAll();
+                          const nextOpen = !d.registration_open;
+                          const prevDepts = publicDepts;
+                          setTogglingDeptSlug(d.slug);
+                          setPublicDepts((cur) =>
+                            cur.map((row) =>
+                              row.slug === d.slug ? { ...row, registration_open: nextOpen } : row
+                            )
+                          );
+                          try {
+                            await apiRequest(`/api/departments/${d.slug}/registration`, {
+                              method: 'PATCH',
+                              body: { registration_open: nextOpen },
+                            });
+                            addToast(
+                              `${d.name} registration ${nextOpen ? 'opened' : 'closed'}.`,
+                              'success'
+                            );
+                          } catch (err) {
+                            setPublicDepts(prevDepts);
+                            addToast(
+                              err instanceof Error ? err.message : 'Unable to toggle registration.',
+                              'error'
+                            );
+                          } finally {
+                            setTogglingDeptSlug(null);
+                          }
                         }}
-                        className={d.registration_open ? 'portal-btn-secondary' : 'portal-btn-primary'}
+                        className={`${d.registration_open ? 'portal-btn-secondary' : 'portal-btn-primary'} min-h-[42px] disabled:opacity-50`}
                       >
                         {d.registration_open ? 'Close Track' : 'Open Track'}
                       </button>
@@ -1125,12 +1177,25 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                     <h3 className="font-display text-2xl font-medium text-[#D5BD8B]">All Team Accounts</h3>
                     <p className="text-sm text-[#b8c8dc]/70">Includes Executive Board, Department Heads, Admins, and Staff. Displays accounts with confirmed signup or shared-setup completion.</p>
                   </div>
-                  <input
-                    value={ebSignupSearch}
-                    onChange={(e) => setEbSignupSearch(e.target.value)}
-                    placeholder="Search name, email, role, department…"
-                    className="portal-input w-full sm:max-w-sm"
-                  />
+                  <div className="relative w-full sm:max-w-sm">
+                    <input
+                      value={ebSignupSearch}
+                      aria-label="Search team accounts"
+                      onChange={(e) => setEbSignupSearch(e.target.value)}
+                      placeholder="Search name, email, role, department…"
+                      className="portal-input w-full pr-9"
+                    />
+                    {ebSignupSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setEbSignupSearch('')}
+                        aria-label="Clear search"
+                        className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-[#E8E1D2]/55 hover:text-[#F3EDE0]"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="max-h-[65vh] overflow-auto border border-[#263D59]/70">
                   <table className="w-full min-w-[760px] text-left text-sm">
@@ -1317,8 +1382,9 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          navigator.clipboard.writeText(lastSetupLink);
-                          addToast('Setup link copied.', 'success');
+                          void navigator.clipboard?.writeText(lastSetupLink)
+                            .then(() => addToast('Setup link copied.', 'success'))
+                            .catch(() => addToast('Copy failed. Select and copy manually.', 'error'));
                         }}
                         className="portal-btn-secondary"
                       >
@@ -1570,12 +1636,19 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                         <button
                           type="button"
                           onClick={async () => {
-                            const r = await apiRequest<{ signupUrl: string }>('/api/invites/eb/admin-create', {
-                              method: 'POST',
-                              body: { mode: 'reusable_link' },
-                            });
-                            setEbGeneratedUrl(`${window.location.origin}${r.signupUrl}`);
-                            addToast('Reusable EB signup link rotated & active.', 'success');
+                            try {
+                              const r = await apiRequest<{ signupUrl: string }>('/api/invites/eb/admin-create', {
+                                method: 'POST',
+                                body: { mode: 'reusable_link' },
+                              });
+                              setEbGeneratedUrl(`${window.location.origin}${r.signupUrl}`);
+                              addToast('Reusable EB signup link rotated & active.', 'success');
+                            } catch (err) {
+                              addToast(
+                                err instanceof Error ? err.message : 'Unable to rotate link.',
+                                'error'
+                              );
+                            }
                           }}
                           className="portal-btn-secondary"
                         >
@@ -1680,34 +1753,41 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                 </button>
               </div>
 
-              <div className="portal-surface overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-[#263D59]/60 bg-[#050E1C]/80 font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
-                    <tr>
-                      <th className="px-4 py-3">Action</th>
-                      <th className="px-4 py-3">Actor</th>
-                      <th className="px-4 py-3">Scope</th>
-                      <th className="px-4 py-3">Timestamp</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#263D59]/45">
-                    {testLogs.map((l) => (
-                      <tr key={l.id}>
-                        <td className="px-4 py-3">
-                          <StatusLabel status={l.action} tone="amber" />
-                        </td>
-                        <td className="px-4 py-3 text-[#F3EDE0]">{l.actor_email}</td>
-                        <td className="px-4 py-3 font-mono text-[#E8E1D2]/75">
-                          {l.department_slug} {l.section ? `· ${l.section}` : ''}
-                        </td>
-                        <td className="px-4 py-3 font-mono text-[11px] tabular-nums text-[#E8E1D2]/55">
-                          {new Date(l.created_at).toLocaleString()}
-                        </td>
+              {testLogs.length === 0 ? (
+                <EmptyState
+                  title="No Test Mode Sessions Logged"
+                  description="Audit records appear here whenever Super IT launches or exits a department preview session."
+                />
+              ) : (
+                <div className="portal-surface overflow-x-auto">
+                  <table className="w-full min-w-[620px] text-left text-xs">
+                    <thead className="border-b border-[#263D59]/60 bg-[#050E1C]/80 font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
+                      <tr>
+                        <th className="px-4 py-3">Action</th>
+                        <th className="px-4 py-3">Actor</th>
+                        <th className="px-4 py-3">Scope</th>
+                        <th className="px-4 py-3">Timestamp</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-[#263D59]/45">
+                      {testLogs.map((l) => (
+                        <tr key={l.id}>
+                          <td className="px-4 py-3">
+                            <StatusLabel status={l.action} tone="amber" />
+                          </td>
+                          <td className="px-4 py-3 text-[#F3EDE0]">{l.actor_email}</td>
+                          <td className="px-4 py-3 font-mono text-[#E8E1D2]/75">
+                            {l.department_slug} {l.section ? `· ${l.section}` : ''}
+                          </td>
+                          <td className="px-4 py-3 font-mono text-[11px] tabular-nums text-[#E8E1D2]/55">
+                            {new Date(l.created_at).toLocaleString()}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
 
@@ -1719,43 +1799,50 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                 subtitle="Immutable history of administrative overrides and stealth decision attributions recorded by Super Admin authority."
               />
 
-              <div className="portal-surface overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-[#263D59]/60 bg-[#050E1C]/80 font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
-                    <tr>
-                      <th className="px-4 py-3">Code &amp; Applicant</th>
-                      <th className="px-4 py-3">Transition</th>
-                      <th className="px-4 py-3">Type &amp; Reason</th>
-                      <th className="px-4 py-3">Actor &amp; Timestamp</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#263D59]/45">
-                    {spoofLogs.map((l) => (
-                      <tr key={l.id}>
-                        <td className="px-4 py-3">
-                          <span className="font-mono text-[#D5BD8B]">{l.application_code}</span> ·{' '}
-                          <span className="text-[#F3EDE0]">{l.applicant_name}</span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="font-mono text-[#E8E1D2]/75">
-                            {l.previous_status} → {l.new_status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <StatusLabel status={l.is_spoof ? 'Spoofed' : 'Override'} />
-                          <p className="mt-1 text-[#E8E1D2]/70">{l.reason}</p>
-                        </td>
-                        <td className="px-4 py-3 text-[#E8E1D2]/75">
-                          {l.actor_name} ·{' '}
-                          <span className="font-mono text-[11px] text-[#E8E1D2]/50">
-                            {new Date(l.created_at).toLocaleString()}
-                          </span>
-                        </td>
+              {spoofLogs.length === 0 ? (
+                <EmptyState
+                  title="No Override or Attribution Entries"
+                  description="Super Admin decision overrides and stealth attributions are permanently logged here."
+                />
+              ) : (
+                <div className="portal-surface overflow-x-auto">
+                  <table className="w-full min-w-[680px] text-left text-xs">
+                    <thead className="border-b border-[#263D59]/60 bg-[#050E1C]/80 font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
+                      <tr>
+                        <th className="px-4 py-3">Code &amp; Applicant</th>
+                        <th className="px-4 py-3">Transition</th>
+                        <th className="px-4 py-3">Type &amp; Reason</th>
+                        <th className="px-4 py-3">Actor &amp; Timestamp</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-[#263D59]/45">
+                      {spoofLogs.map((l) => (
+                        <tr key={l.id}>
+                          <td className="px-4 py-3">
+                            <span className="font-mono text-[#D5BD8B]">{l.application_code}</span> ·{' '}
+                            <span className="text-[#F3EDE0]">{l.applicant_name}</span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="font-mono text-[#E8E1D2]/75">
+                              {l.previous_status} → {l.new_status}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <StatusLabel status={l.is_spoof ? 'Spoofed' : 'Override'} />
+                            <p className="mt-1 text-[#E8E1D2]/70">{l.reason}</p>
+                          </td>
+                          <td className="px-4 py-3 text-[#E8E1D2]/75">
+                            {l.actor_name} ·{' '}
+                            <span className="font-mono text-[11px] tabular-nums text-[#E8E1D2]/50">
+                              {new Date(l.created_at).toLocaleString()}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
         </>
@@ -1764,8 +1851,17 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
       {/* Inspect & Review Modal */}
       {selectedApp &&
         createPortal(
-          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-            <div className="portal-modal-enter max-h-[90vh] w-full max-w-2xl overflow-y-auto border border-[#B89A62]/45 bg-[#050E1C] p-6 text-[#E8E1D2] shadow-2xl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Inspect ${selectedApp.applicant_name}`}
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+            onClick={() => setSelectedApp(null)}
+          >
+            <div
+              className="portal-modal-enter max-h-[90vh] w-full max-w-2xl overflow-y-auto border border-[#B89A62]/45 bg-[#050E1C] p-6 text-[#E8E1D2] shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="flex items-start justify-between gap-4 border-b border-[#263D59]/55 pb-4">
                 <div>
                   <p className="font-mono text-[10px] tracking-[0.2em] text-[#B89A62] uppercase">
@@ -1793,7 +1889,7 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedApp(null)}
-                  className="text-[#E8E1D2]/60 hover:text-[#F3EDE0]"
+                  className="-mr-2 inline-flex h-10 w-10 items-center justify-center text-[#E8E1D2]/60 transition-colors hover:text-[#F3EDE0]"
                   aria-label="Close application dossier"
                 >
                   <X className="h-5 w-5" />
@@ -1959,9 +2055,16 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
       {/* Super Admin Override Modal */}
       {overrideTarget &&
         createPortal(
-          <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Super Admin Override: ${overrideTarget.applicant_name}`}
+            className="fixed inset-0 z-[75] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+            onClick={() => setOverrideTarget(null)}
+          >
             <form
               onSubmit={handleOverride}
+              onClick={(e) => e.stopPropagation()}
               className="portal-modal-enter w-full max-w-md space-y-4 border border-[#D97706]/55 bg-[#050E1C] p-6 text-[#E8E1D2] shadow-2xl"
             >
               <div className="flex items-start justify-between">
@@ -1976,7 +2079,8 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                 <button
                   type="button"
                   onClick={() => setOverrideTarget(null)}
-                  className="text-[#E8E1D2]/60 hover:text-[#F3EDE0]"
+                  aria-label="Close override modal"
+                  className="-mr-2 inline-flex h-10 w-10 items-center justify-center text-[#E8E1D2]/60 transition-colors hover:text-[#F3EDE0]"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -2003,11 +2107,11 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                 <button
                   type="button"
                   onClick={() => setOverrideTarget(null)}
-                  className="portal-btn-secondary"
+                  className="portal-btn-secondary min-h-[42px]"
                 >
                   Cancel
                 </button>
-                <button type="submit" className="portal-btn-primary">
+                <button type="submit" className="portal-btn-primary min-h-[42px]">
                   Confirm Override
                 </button>
               </div>
@@ -2019,9 +2123,16 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
       {/* Super Admin Stealth Attribution (Spoof) Modal */}
       {spoofTarget &&
         createPortal(
-          <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Stealth Decision Attribution: ${spoofTarget.applicant_name}`}
+            className="fixed inset-0 z-[75] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+            onClick={() => setSpoofTarget(null)}
+          >
             <form
               onSubmit={handleSpoof}
+              onClick={(e) => e.stopPropagation()}
               className="portal-modal-enter w-full max-w-md space-y-4 border border-[#B89A62]/55 bg-[#050E1C] p-6 text-[#E8E1D2] shadow-2xl"
             >
               <div className="flex items-start justify-between">
@@ -2036,7 +2147,8 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                 <button
                   type="button"
                   onClick={() => setSpoofTarget(null)}
-                  className="text-[#E8E1D2]/60 hover:text-[#F3EDE0]"
+                  aria-label="Close attribution modal"
+                  className="-mr-2 inline-flex h-10 w-10 items-center justify-center text-[#E8E1D2]/60 transition-colors hover:text-[#F3EDE0]"
                 >
                   <X className="h-4 w-4" />
                 </button>

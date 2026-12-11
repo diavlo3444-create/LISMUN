@@ -124,12 +124,25 @@ export const DepartmentQrSectionView: React.FC<{ departmentSlug?: string }> = ({
         title="Department QR Passes"
         subtitle="Active cryptographic credentials issued to members inside your operational scope."
         actions={
-          <input
-            placeholder="Filter by name or code..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="portal-input w-64"
-          />
+          <div className="relative w-full sm:w-64">
+            <input
+              placeholder="Filter by name or code..."
+              aria-label="Filter department QR passes"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="portal-input w-full pr-9"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Clear filter"
+                className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-[#E8E1D2]/55 hover:text-[#F3EDE0]"
+              >
+                ×
+              </button>
+            )}
+          </div>
         }
       />
 
@@ -354,7 +367,7 @@ export const LiveQrScannerWorkspace: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setDirection('checkin')}
-                className={`px-3.5 py-2 font-mono text-[11px] uppercase whitespace-nowrap transition-colors ${
+                className={`min-h-[42px] px-3.5 py-2 font-mono text-[11px] uppercase whitespace-nowrap transition-colors ${
                   direction === 'checkin'
                     ? 'bg-[#16A34A]/20 text-[#86EFAC]'
                     : 'text-[#E8E1D2]/65 hover:text-[#E8E1D2]'
@@ -365,7 +378,7 @@ export const LiveQrScannerWorkspace: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setDirection('checkout')}
-                className={`border-l border-[#263D59] px-3.5 py-2 font-mono text-[11px] uppercase whitespace-nowrap transition-colors ${
+                className={`min-h-[42px] border-l border-[#263D59] px-3.5 py-2 font-mono text-[11px] uppercase whitespace-nowrap transition-colors ${
                   direction === 'checkout'
                     ? 'bg-[#D97706]/20 text-[#FCD34D]'
                     : 'text-[#E8E1D2]/65 hover:text-[#E8E1D2]'
@@ -378,12 +391,12 @@ export const LiveQrScannerWorkspace: React.FC = () => {
               value={gate}
               onChange={(e) => setGate(e.target.value)}
               aria-label="Gate name"
-              className="portal-input w-36 font-mono text-xs"
+              className="portal-input min-h-[42px] w-36 font-mono text-xs"
             />
             <button
               type="button"
               onClick={() => void fetchRegistry()}
-              className="portal-btn-secondary"
+              className="portal-btn-secondary min-h-[42px]"
             >
               <RefreshCw className="h-3.5 w-3.5 shrink-0" />
               <span>Sync</span>

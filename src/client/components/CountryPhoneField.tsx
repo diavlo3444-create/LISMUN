@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { Globe } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, ChevronDown, Globe, Search } from 'lucide-react';
 import {
   COUNTRY_DIAL_CODES,
   parseAndNormalizePhone,
@@ -227,6 +227,14 @@ export const CountryPhoneField: React.FC<CountryPhoneFieldProps> = ({
   hint,
   placeholder,
 }) => {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
   const activeOption = useMemo(
     () =>
       COUNTRY_DIAL_CODES.find((c) => c.code === countryCode) ??
@@ -234,14 +242,64 @@ export const CountryPhoneField: React.FC<CountryPhoneFieldProps> = ({
     [countryCode]
   );
 
+  const filteredOptions = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return COUNTRY_DIAL_CODES;
+    return COUNTRY_DIAL_CODES.filter(
+      (c) =>
+        c.label.toLowerCase().includes(q) ||
+        c.code.toLowerCase().includes(q) ||
+        c.dial.toLowerCase().includes(q)
+    );
+  }, [search]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [search, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const raf = requestAnimationFrame(() => {
+      searchInputRef.current?.focus();
+    });
+    const onPointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
   const normalized = useMemo(() => {
     const trimmed = localNumber.trim();
     if (!trimmed) return { valid: false, e164: '' };
     return parseAndNormalizePhone(trimmed, countryCode || 'SA');
   }, [countryCode, localNumber]);
 
+  const selectCountry = (code: string) => {
+    onCountryChange(code);
+    setOpen(false);
+    setSearch('');
+    triggerRef.current?.focus();
+  };
+
+  const listboxId = `${id}-country-listbox`;
+
   return (
-    <div>
+    <div ref={containerRef} className="relative">
       <label
         htmlFor={id}
         className="block font-sans text-xs font-semibold text-[#E8E1D2]"
@@ -250,26 +308,121 @@ export const CountryPhoneField: React.FC<CountryPhoneFieldProps> = ({
       </label>
 
       <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
-        <div className="relative flex w-full shrink-0 items-center border border-[#B89A62]/30 bg-[#030914] px-2.5 sm:w-44">
-          <CountryFlagIcon code={activeOption.code} />
-          <select
-            aria-label={`${label} country code`}
-            value={activeOption.code}
-            onChange={(e) => onCountryChange(e.target.value)}
-            className="w-full appearance-none bg-[#030914] py-2.5 pl-2 pr-5 font-mono text-xs text-[#E8E1D2] focus:outline-none"
+        {/* Accessible Searchable Country Combobox */}
+        <div className="relative w-full shrink-0 sm:w-44">
+          <button
+            ref={triggerRef}
+            type="button"
+            role="combobox"
+            aria-expanded={open}
+            aria-haspopup="listbox"
+            aria-controls={listboxId}
+            aria-label={`${label} country code (${activeOption.label})`}
+            onClick={() => setOpen((v) => !v)}
+            className={`atlas-tactile flex min-h-[44px] w-full items-center justify-between gap-2 border px-3 py-2 text-left font-mono text-xs text-[#E8E1D2] transition-colors ${
+              open
+                ? 'border-[#D5BD8B] bg-[#071426] ring-1 ring-[#83B5ED]/35'
+                : 'border-[#B89A62]/30 bg-[#030914] hover:border-[#D5BD8B]/65'
+            }`}
           >
-            {COUNTRY_DIAL_CODES.map((c) => (
-              <option key={c.code} value={c.code} className="bg-[#030914] text-[#E8E1D2]">
-                {c.code === 'INTL' ? 'Other (+)' : `${c.code} ${c.dial}`}
-              </option>
-            ))}
-          </select>
-          <span className="pointer-events-none font-mono text-[10px] text-[#B89A62]">
-            ▾
-          </span>
+            <span className="flex min-w-0 items-center gap-2">
+              <CountryFlagIcon code={activeOption.code} />
+              <span className="truncate tabular-nums">
+                {activeOption.code === 'INTL'
+                  ? 'Other (+)'
+                  : `${activeOption.code} ${activeOption.dial}`}
+              </span>
+            </span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 shrink-0 text-[#B89A62] transition-transform duration-150 ${
+                open ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+
+          {open && (
+            <div
+              className="atlas-reveal-in absolute top-[calc(100%+4px)] left-0 z-50 w-full min-w-[270px] border border-[#D5BD8B]/55 bg-[#040D1B] shadow-[0_20px_48px_rgba(0,0,0,0.88)]"
+            >
+              <div className="flex items-center gap-2 border-b border-[#263D59]/70 px-3 py-2">
+                <Search className="h-3.5 w-3.5 shrink-0 text-[#83B5ED]" aria-hidden="true" />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setActiveIndex((i) =>
+                        filteredOptions.length === 0 ? 0 : (i + 1) % filteredOptions.length
+                      );
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setActiveIndex((i) =>
+                        filteredOptions.length === 0
+                          ? 0
+                          : (i - 1 + filteredOptions.length) % filteredOptions.length
+                      );
+                    } else if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const chosen = filteredOptions[activeIndex];
+                      if (chosen) selectCountry(chosen.code);
+                    }
+                  }}
+                  placeholder="Search country or +code..."
+                  aria-label="Filter countries by name or dial code"
+                  className="w-full bg-transparent font-sans text-xs text-[#E8E1D2] placeholder-[#E8E1D2]/40 focus:outline-none"
+                />
+              </div>
+
+              <ul
+                id={listboxId}
+                role="listbox"
+                aria-label={`${label} country options`}
+                className="max-h-60 overflow-y-auto divide-y divide-[#263D59]/30 py-1"
+              >
+                {filteredOptions.length === 0 ? (
+                  <li className="px-3 py-3 text-center font-mono text-[11px] text-[#E8E1D2]/50">
+                    No countries match &ldquo;{search}&rdquo;
+                  </li>
+                ) : (
+                  filteredOptions.map((c, idx) => {
+                    const isSelected = c.code === activeOption.code;
+                    const isHighlighted = idx === activeIndex;
+                    return (
+                      <li key={c.code} role="option" aria-selected={isSelected}>
+                        <button
+                          type="button"
+                          onMouseEnter={() => setActiveIndex(idx)}
+                          onClick={() => selectCountry(c.code)}
+                          className={`flex min-h-[44px] w-full items-center justify-between gap-2.5 px-3 py-2 text-left text-xs transition-colors ${
+                            isSelected
+                              ? 'bg-[#122847] text-[#F0DFB8]'
+                              : isHighlighted
+                                ? 'bg-[#09182B] text-[#E8E1D2]'
+                                : 'text-[#E8E1D2]/85 hover:bg-[#09182B]'
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <CountryFlagIcon code={c.code} />
+                            <span className="truncate font-sans">{c.label}</span>
+                          </span>
+                          {isSelected && (
+                            <Check className="h-3.5 w-3.5 shrink-0 text-[#D5BD8B]" aria-hidden="true" />
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })
+                )}
+              </ul>
+            </div>
+          )}
         </div>
 
-        <div className="flex flex-1 items-center border border-[#B89A62]/30 bg-[#030914] focus-within:border-[#D5BD8B] focus-within:ring-1 focus-within:ring-[#83B5ED]/35">
+        <div className="flex min-h-[44px] flex-1 items-center border border-[#B89A62]/30 bg-[#030914] transition-colors focus-within:border-[#D5BD8B] focus-within:ring-1 focus-within:ring-[#83B5ED]/35">
           <span className="border-r border-[#B89A62]/20 px-3 py-2.5 font-mono text-xs tabular-nums text-[#D5BD8B]">
             {activeOption.dial}
           </span>
@@ -308,7 +461,9 @@ export const CountryPhoneField: React.FC<CountryPhoneFieldProps> = ({
       ) : null}
 
       {error && (
-        <p className="mt-1 text-xs text-[#FCA5A5]">{error}</p>
+        <p role="alert" className="mt-1 text-xs text-[#FCA5A5]">
+          {error}
+        </p>
       )}
     </div>
   );

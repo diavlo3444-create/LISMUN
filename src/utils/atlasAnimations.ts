@@ -74,4 +74,58 @@ export function observeAmbientVisibility(el: HTMLElement | null): () => void {
   };
 }
 
+export const ATLAS_MOTION = {
+  instant: 0.09,
+  micro: 0.15,
+  small: 0.22,
+  modal: 0.24,
+  page: 0.3,
+  large: 0.46,
+  staggerFast: 0.045,
+  staggerBase: 0.08,
+  easeExpo: 'power3.out',
+  easeSmooth: 'power2.out',
+  easeElastic: 'back.out(1.35)',
+} as const;
+
+export function revealOnce(
+  targets: gsap.TweenTarget,
+  options?: {
+    trigger?: gsap.DOMTarget;
+    y?: number;
+    duration?: number;
+    stagger?: number;
+    start?: string;
+    ease?: string;
+  }
+): void {
+  ensureGsapRegistered();
+  if (prefersReducedMotion()) {
+    return;
+  }
+  const {
+    trigger,
+    y = 16,
+    duration = ATLAS_MOTION.large,
+    stagger = ATLAS_MOTION.staggerBase,
+    start = 'top 90%',
+    ease = ATLAS_MOTION.easeExpo,
+  } = options ?? {};
+
+  gsap.from(targets, {
+    y,
+    opacity: 0,
+    duration,
+    stagger,
+    ease,
+    clearProps: 'transform,opacity',
+    overwrite: 'auto',
+    scrollTrigger: {
+      trigger: trigger ?? (Array.isArray(targets) ? targets[0] : (targets as gsap.DOMTarget)),
+      start,
+      once: true,
+    },
+  });
+}
+
 export { gsap, ScrollTrigger };

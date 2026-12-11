@@ -155,6 +155,8 @@ export const SecureAttachmentGallery: React.FC<{
 
   useEffect(() => {
     if (!activeKey) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setActiveKey(null);
@@ -167,7 +169,10 @@ export const SecureAttachmentGallery: React.FC<{
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [activeKey]);
 
   if (!attachments || attachments.length === 0) return null;
@@ -283,7 +288,7 @@ export const SecureAttachmentGallery: React.FC<{
                     <button
                       type="button"
                       onClick={() => openModal(att.storage_key)}
-                      className="border border-[#B89A62]/45 bg-[#071426] px-2.5 py-1 font-mono text-[10px] text-[#D5BD8B] uppercase hover:border-[#D5BD8B]"
+                      className="inline-flex min-h-[38px] items-center border border-[#B89A62]/45 bg-[#071426] px-3 py-1.5 font-mono text-[10px] text-[#D5BD8B] uppercase transition-colors hover:border-[#D5BD8B]"
                     >
                       {isPdf ? 'Open' : 'View'}
                     </button>
@@ -293,7 +298,8 @@ export const SecureAttachmentGallery: React.FC<{
                       href={st.blobUrl}
                       download={att.file_name}
                       title={`Download ${att.file_name}`}
-                      className="inline-flex items-center border border-[#263D59] bg-[#040D1B] p-1.5 text-[#B9C6D8] hover:border-[#83B5ED] hover:text-white"
+                      aria-label={`Download ${att.file_name}`}
+                      className="inline-flex h-9 w-9 items-center justify-center border border-[#263D59] bg-[#040D1B] text-[#B9C6D8] transition-colors hover:border-[#83B5ED] hover:text-white"
                     >
                       <Download className="h-3.5 w-3.5" />
                     </a>
@@ -342,7 +348,7 @@ export const SecureAttachmentGallery: React.FC<{
                         onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))}
                         title="Zoom Out (-)"
                         aria-label="Zoom out"
-                        className="p-2 text-[#E8E1D2]/80 hover:bg-[#0B1C34] hover:text-white"
+                        className="inline-flex h-10 w-10 items-center justify-center text-[#E8E1D2]/80 hover:bg-[#0B1C34] hover:text-white"
                       >
                         <ZoomOut className="h-3.5 w-3.5" />
                       </button>
@@ -350,7 +356,7 @@ export const SecureAttachmentGallery: React.FC<{
                         type="button"
                         onClick={() => setZoom(1)}
                         title="Reset zoom (0)"
-                        className="border-x border-[#263D59] px-2.5 py-1.5 font-mono text-[11px] tabular-nums text-[#D5BD8B] hover:bg-[#0B1C34]"
+                        className="min-h-[40px] border-x border-[#263D59] px-3 py-1.5 font-mono text-[11px] tabular-nums text-[#D5BD8B] hover:bg-[#0B1C34]"
                       >
                         {Math.round(zoom * 100)}%
                       </button>
@@ -359,7 +365,7 @@ export const SecureAttachmentGallery: React.FC<{
                         onClick={() => setZoom((z) => Math.min(4, +(z + 0.25).toFixed(2)))}
                         title="Zoom In (+)"
                         aria-label="Zoom in"
-                        className="p-2 text-[#E8E1D2]/80 hover:bg-[#0B1C34] hover:text-white"
+                        className="inline-flex h-10 w-10 items-center justify-center text-[#E8E1D2]/80 hover:bg-[#0B1C34] hover:text-white"
                       >
                         <ZoomIn className="h-3.5 w-3.5" />
                       </button>
@@ -368,7 +374,7 @@ export const SecureAttachmentGallery: React.FC<{
                         onClick={() => setZoom(1)}
                         title="Reset zoom"
                         aria-label="Reset zoom"
-                        className="border-l border-[#263D59] p-2 text-[#E8E1D2]/70 hover:bg-[#0B1C34] hover:text-white"
+                        className="inline-flex h-10 w-10 items-center justify-center border-l border-[#263D59] text-[#E8E1D2]/70 hover:bg-[#0B1C34] hover:text-white"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                       </button>
@@ -380,7 +386,7 @@ export const SecureAttachmentGallery: React.FC<{
                       href={activeState.blobUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="portal-btn-secondary py-1.5 text-[10px]"
+                      className="portal-btn-secondary min-h-[40px] py-1.5 text-[10px]"
                     >
                       <ExternalLink className="h-3 w-3" />
                       <span>Open Tab</span>
@@ -391,7 +397,7 @@ export const SecureAttachmentGallery: React.FC<{
                     <a
                       href={activeState.blobUrl}
                       download={activeAttachment.file_name}
-                      className="portal-btn-primary py-1.5 text-[10px]"
+                      className="portal-btn-primary min-h-[40px] py-1.5 text-[10px]"
                     >
                       <Download className="h-3 w-3" />
                       <span>Download</span>
@@ -402,7 +408,7 @@ export const SecureAttachmentGallery: React.FC<{
                     type="button"
                     onClick={() => setActiveKey(null)}
                     aria-label="Close preview"
-                    className="inline-flex items-center gap-1 border border-[#263D59] bg-[#040D1B] px-3 py-1.5 font-mono text-[10px] text-[#E8E1D2] uppercase hover:border-[#D5BD8B]"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 border border-[#263D59] bg-[#040D1B] px-3 py-1.5 font-mono text-[10px] text-[#E8E1D2] uppercase transition-colors hover:border-[#D5BD8B]"
                   >
                     <X className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Close</span>
