@@ -18,6 +18,7 @@ import {
 import {
   canonicalDepartmentForStorage,
   getActorGenderScope,
+  isSectionedDepartment,
   sanitizePermissionsMap,
 } from '../../shared/permissions.ts';
 import type { GenderSection, UserRole } from '../../shared/types.ts';
