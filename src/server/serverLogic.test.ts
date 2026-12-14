@@ -907,6 +907,7 @@ test('Security application end-to-end API flow: upload proof, submit conditional
         gender: 'female',
         applicant_name: 'Noura Al-Harbi',
         email: 'noura@example.com',
+        birth_date: `${new Date().getUTCFullYear() - 18}-06-15`,
         grade_or_year: '12th Grade',
         institution: 'Leadership International School',
         phone: '0501112233',

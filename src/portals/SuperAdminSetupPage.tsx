@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { apiRequest } from '../client/api';
 import { navigate } from '../client/router';
 
@@ -17,8 +17,6 @@ export const SuperAdminSetupPage: React.FC = () => {
   const [email, setEmail] = useState('diavlo3444@gmail.com');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState(false);
@@ -138,9 +136,8 @@ export const SuperAdminSetupPage: React.FC = () => {
             )}
             <form onSubmit={submit} className="mt-6 space-y-4 border-t border-[#263D59]/55 pt-6">
               {error && (
-                <p role="alert" className="atlas-reveal-in flex items-start gap-2 border border-[#DC2626]/55 bg-[#16080D] p-3 text-xs text-[#FCA5A5]">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{error}</span>
+                <p role="alert" className="border border-[#DC2626]/55 bg-[#16080D] p-3 text-xs text-[#FCA5A5]">
+                  {error}
                 </p>
               )}
               <label className="block">
@@ -153,7 +150,7 @@ export const SuperAdminSetupPage: React.FC = () => {
                   maxLength={120}
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="portal-input mt-1.5 min-h-[44px]"
+                  className="portal-input mt-1.5"
                 />
               </label>
               <label className="block">
@@ -165,65 +162,43 @@ export const SuperAdminSetupPage: React.FC = () => {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="portal-input mt-1.5 min-h-[44px]"
+                  className="portal-input mt-1.5"
                 />
               </label>
-              <div>
-                <label htmlFor="super-setup-password" className="block font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
+              <label className="block">
+                <span className="font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
                   Password · 10–128 characters
-                </label>
-                <div className="relative mt-1.5">
-                  <input
-                    id="super-setup-password"
-                    required
-                    type={showPassword ? 'text' : 'password'}
-                    minLength={10}
-                    maxLength={128}
-                    autoComplete="new-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="portal-input min-h-[44px] pr-11"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#E8E1D2]/55 transition-colors hover:text-[#D5BD8B]"
-                  >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-              </div>
-              <div>
-                <label htmlFor="super-setup-confirm" className="block font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
+                </span>
+                <input
+                  required
+                  type="password"
+                  minLength={10}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="portal-input mt-1.5"
+                />
+              </label>
+              <label className="block">
+                <span className="font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
                   Confirm password
-                </label>
-                <div className="relative mt-1.5">
-                  <input
-                    id="super-setup-confirm"
-                    required
-                    type={showConfirmPassword ? 'text' : 'password'}
-                    minLength={10}
-                    maxLength={128}
-                    autoComplete="new-password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="portal-input min-h-[44px] pr-11"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword((v) => !v)}
-                    aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#E8E1D2]/55 transition-colors hover:text-[#D5BD8B]"
-                  >
-                    {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-              </div>
+                </span>
+                <input
+                  required
+                  type="password"
+                  minLength={10}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="portal-input mt-1.5"
+                />
+              </label>
               <button
                 type="submit"
                 disabled={busy || !status?.dbConnected || !status.firstRunSetupNeeded}
-                className="portal-btn-primary min-h-[44px] w-full py-3 disabled:cursor-not-allowed disabled:opacity-40"
+                className="portal-btn-primary w-full py-3 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {busy ? 'Creating Super Admin…' : 'Create Initial Super Admin'}
               </button>

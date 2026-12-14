@@ -31,17 +31,16 @@ export const AboutSection: React.FC = () => {
       // Section header kinetic reveal
       gsap.fromTo(
         '[data-about-header]',
-        { y: 18, opacity: 0 },
+        { y: 20, opacity: 0 },
         {
           y: 0,
           opacity: 1,
-          duration: 0.6,
-          stagger: 0.08,
+          duration: 0.7,
+          stagger: 0.1,
           ease: 'power3.out',
-          clearProps: 'transform,opacity',
           scrollTrigger: {
             trigger: section,
-            start: 'top 90%',
+            start: 'top 80%',
             once: true,
           },
         }
@@ -64,16 +63,15 @@ export const AboutSection: React.FC = () => {
         const revealItems = el.querySelectorAll('[data-chapter-reveal]');
         gsap.fromTo(
           el,
-          { opacity: 0.15, y: 20 },
+          { opacity: 0.15, y: 24 },
           {
             opacity: 1,
             y: 0,
-            duration: 0.55,
+            duration: 0.65,
             ease: 'power3.out',
-            clearProps: 'transform,opacity',
             scrollTrigger: {
               trigger: el,
-              start: 'top 90%',
+              start: 'top 84%',
               once: true,
             },
           }
@@ -82,17 +80,16 @@ export const AboutSection: React.FC = () => {
         if (revealItems.length > 0) {
           gsap.fromTo(
             revealItems,
-            { y: 10, opacity: 0 },
+            { y: 12, opacity: 0 },
             {
               y: 0,
               opacity: 1,
-              duration: 0.45,
-              stagger: 0.06,
+              duration: 0.5,
+              stagger: 0.07,
               ease: 'power2.out',
-              clearProps: 'transform,opacity',
               scrollTrigger: {
                 trigger: el,
-                start: 'top 90%',
+                start: 'top 82%',
                 once: true,
               },
             }
@@ -198,7 +195,7 @@ export const AboutSection: React.FC = () => {
 
                 <p
                   data-chapter-reveal
-                  className="atlas-prose mt-5 font-sans text-base leading-relaxed text-[#E8E1D2]/82"
+                  className="mt-5 font-sans text-base leading-relaxed text-[#E8E1D2]/80"
                 >
                   {chapter.body}
                 </p>

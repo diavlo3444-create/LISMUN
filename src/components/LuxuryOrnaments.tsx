@@ -249,17 +249,17 @@ export const OrnamentalGoldDivider: React.FC<{
 }> = ({ label, className = '' }) => (
   <div
     aria-hidden={!label}
-    className={`mx-auto flex w-full max-w-[1440px] items-center gap-4 px-6 md:px-10 ${className}`}
+    className={`mx-auto flex w-full max-w-[1440px] items-center gap-2.5 px-4 sm:gap-4 sm:px-6 md:px-10 ${className}`}
   >
-    <div className="h-px flex-1 bg-gradient-to-r from-transparent via-[#B89A62]/45 to-[#D5BD8B]/75" />
-    <div className="flex items-center gap-3">
-      <span className="h-1.5 w-1.5 rotate-45 border border-[#83B5ED]/65 bg-[#071426]" />
+    <div className="h-px min-w-[12px] flex-1 bg-gradient-to-r from-transparent via-[#B89A62]/45 to-[#D5BD8B]/75" />
+    <div className="flex min-w-0 items-center justify-center gap-2 sm:gap-3">
+      <span className="h-1.5 w-1.5 shrink-0 rotate-45 border border-[#83B5ED]/65 bg-[#071426]" />
       {label ? (
-        <span className="font-mono text-[10px] tracking-[0.26em] text-[#D5BD8B]/85 uppercase whitespace-nowrap">
+        <span className="text-center font-mono text-[9.5px] leading-snug tracking-[0.14em] text-[#D5BD8B]/85 uppercase sm:text-[10px] sm:tracking-[0.26em] sm:whitespace-nowrap">
           {label}
         </span>
       ) : (
-        <svg viewBox="0 0 28 28" className="h-5 w-5" aria-hidden="true">
+        <svg viewBox="0 0 28 28" className="h-5 w-5 shrink-0" aria-hidden="true">
           <circle cx="14" cy="14" r="11" fill="none" stroke="#B89A62" strokeOpacity="0.55" strokeWidth="0.8" />
           <path
             d="M 14 4 L 16.4 11.6 L 24 14 L 16.4 16.4 L 14 24 L 11.6 16.4 L 4 14 L 11.6 11.6 Z"
@@ -269,9 +269,9 @@ export const OrnamentalGoldDivider: React.FC<{
           <circle cx="14" cy="14" r="2.1" fill="#7F1D26" />
         </svg>
       )}
-      <span className="h-1.5 w-1.5 rotate-45 border border-[#83B5ED]/65 bg-[#071426]" />
+      <span className="h-1.5 w-1.5 shrink-0 rotate-45 border border-[#83B5ED]/65 bg-[#071426]" />
     </div>
-    <div className="h-px flex-1 bg-gradient-to-l from-transparent via-[#B89A62]/45 to-[#D5BD8B]/75" />
+    <div className="h-px min-w-[12px] flex-1 bg-gradient-to-l from-transparent via-[#B89A62]/45 to-[#D5BD8B]/75" />
   </div>
 );
 

@@ -108,7 +108,6 @@ export const HeadPortal: React.FC = () => {
   const [applicantStatusTab, setApplicantStatusTab] = useState<'pending' | 'accepted' | 'rejected' | 'waitlisted'>('pending');
   const [headNotes, setHeadNotes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
-  const [busyAppId, setBusyAppId] = useState<string | null>(null);
 
   const loadApps = useCallback(async () => {
     setLoading(true);
@@ -143,29 +142,15 @@ export const HeadPortal: React.FC = () => {
       ];
 
   const handleRecommend = async (appId: string, rec: 'recommend_accept' | 'recommend_reject') => {
-    if (busyAppId) return;
-    const prevApps = apps;
-    const note = headNotes[appId] || '';
-    setBusyAppId(appId);
-    setApps((current) =>
-      current.map((item) =>
-        item.id === appId
-          ? { ...item, head_recommendation: rec, head_notes: note }
-          : item
-      )
-    );
     try {
       await apiRequest(`/api/applications/${appId}/recommend`, {
         method: 'POST',
-        body: { head_recommendation: rec, head_notes: note },
+        body: { head_recommendation: rec, head_notes: headNotes[appId] || '' },
       });
       addToast('Recommendation submitted to Secretariat.', 'success');
       await loadApps();
     } catch (err) {
-      setApps(prevApps);
       addToast(err instanceof Error ? err.message : 'Unable to submit recommendation.', 'error');
-    } finally {
-      setBusyAppId(null);
     }
   };
 
@@ -254,7 +239,7 @@ export const HeadPortal: React.FC = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setApplicantStatusTab(tab.id)}
-                className={`min-h-[42px] border px-4 py-2 font-mono text-[10px] tracking-[0.12em] tabular-nums uppercase transition-colors ${applicantStatusTab === tab.id ? 'border-[#D5BD8B] bg-[#D5BD8B]/10 text-[#F3EDE0]' : 'border-[#263D59] text-[#B9C6D8] hover:border-[#8CA2BD]'}`}
+                className={`border px-4 py-2 font-mono text-[10px] tracking-[0.12em] uppercase transition-colors ${applicantStatusTab === tab.id ? 'border-[#D5BD8B] bg-[#D5BD8B]/10 text-[#F3EDE0]' : 'border-[#263D59] text-[#B9C6D8] hover:border-[#8CA2BD]'}`}
               >
                 {tab.label} ({tab.count})
               </button>
@@ -417,17 +402,15 @@ export const HeadPortal: React.FC = () => {
                       <div className="flex flex-wrap gap-2.5">
                         <button
                           type="button"
-                          disabled={busyAppId === a.id}
                           onClick={() => void handleRecommend(a.id, 'recommend_accept')}
-                          className="inline-flex min-h-[42px] items-center border border-[#16A34A]/70 bg-[#05140E] px-4 py-2 font-mono text-[11px] tracking-[0.13em] text-[#86EFAC] uppercase whitespace-nowrap transition-colors hover:border-[#22C55E] disabled:opacity-50"
+                          className="inline-flex items-center border border-[#16A34A]/70 bg-[#05140E] px-4 py-2 font-mono text-[11px] tracking-[0.13em] text-[#86EFAC] uppercase whitespace-nowrap hover:border-[#22C55E]"
                         >
-                          {busyAppId === a.id ? 'Submitting…' : 'Recommend Accept'}
+                          Recommend Accept
                         </button>
                         <button
                           type="button"
-                          disabled={busyAppId === a.id}
                           onClick={() => void handleRecommend(a.id, 'recommend_reject')}
-                          className="portal-btn-danger min-h-[42px] disabled:opacity-50"
+                          className="portal-btn-danger"
                         >
                           Recommend Reject
                         </button>
@@ -540,35 +523,17 @@ export const HeadPortal: React.FC = () => {
                     {a.application_type === 'delegate' && ['pending', 'received', 'under_review'].includes(a.status) && (
                       <button
                         type="button"
-                        disabled={busyAppId === a.id}
                         onClick={async () => {
-                          const prevApps = apps;
-                          setBusyAppId(a.id);
-                          setApps((cur) =>
-                            cur.map((row) =>
-                              row.id === a.id ? { ...row, status: 'accepted' } : row
-                            )
-                          );
-                          try {
-                            await apiRequest(`/api/applications/${a.id}/decision`, {
-                              method: 'PATCH',
-                              body: { status: 'accepted', expected_status: a.status },
-                            });
-                            addToast('Delegate accepted.', 'success');
-                            await loadApps();
-                          } catch (err) {
-                            setApps(prevApps);
-                            addToast(
-                              err instanceof Error ? err.message : 'Unable to accept delegate.',
-                              'error'
-                            );
-                          } finally {
-                            setBusyAppId(null);
-                          }
+                          await apiRequest(`/api/applications/${a.id}/decision`, {
+                            method: 'PATCH',
+                            body: { status: 'accepted', expected_status: a.status },
+                          });
+                          addToast('Delegate accepted.', 'success');
+                          await loadApps();
                         }}
-                        className="inline-flex min-h-[40px] items-center border border-[#16A34A]/70 bg-[#05140E] px-3.5 py-1.5 font-mono text-[10px] text-[#86EFAC] uppercase whitespace-nowrap transition-colors hover:border-[#22C55E] disabled:opacity-50"
+                        className="inline-flex items-center border border-[#16A34A]/70 bg-[#05140E] px-3 py-1.5 font-mono text-[10px] text-[#86EFAC] uppercase whitespace-nowrap hover:border-[#22C55E]"
                       >
-                        {busyAppId === a.id ? 'Approving…' : 'Approve'}
+                        Approve
                       </button>
                     )}
                   </div>

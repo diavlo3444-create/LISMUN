@@ -313,7 +313,38 @@ export function isNAValue(value: string | null | undefined): boolean {
   return normalized === 'n/a' || normalized === 'na' || normalized === 'none' || normalized === 'nil';
 }
 
-export function computeAgeFromBirthDate(birthDate: string | null | undefined): number | null {
+export const TEAM_MIN_AGE = 14;
+export const TEAM_MAX_AGE = 25;
+
+export function getTeamBirthDateBounds(now: Date = new Date()): { min: string; max: string } {
+  const y = now.getUTCFullYear();
+  const m = now.getUTCMonth();
+  const d = now.getUTCDate();
+
+  // Earliest birth date still aged <= TEAM_MAX_AGE today UTC
+  let minAnchor = new Date(Date.UTC(y - (TEAM_MAX_AGE + 1), m, d));
+  if (minAnchor.getUTCMonth() !== m) {
+    minAnchor = new Date(Date.UTC(y - (TEAM_MAX_AGE + 1), m + 1, 0));
+  }
+  const minDate = new Date(minAnchor.getTime() + 86_400_000);
+
+  // Latest birth date already aged >= TEAM_MIN_AGE today UTC
+  let maxDate = new Date(Date.UTC(y - TEAM_MIN_AGE, m, d));
+  if (maxDate.getUTCMonth() !== m) {
+    // Handle Feb 29 in non-leap target years
+    maxDate = new Date(Date.UTC(y - TEAM_MIN_AGE, m + 1, 0));
+  }
+
+  return {
+    min: minDate.toISOString().slice(0, 10),
+    max: maxDate.toISOString().slice(0, 10),
+  };
+}
+
+export function computeAgeFromBirthDate(
+  birthDate: string | null | undefined,
+  nowDate: Date = new Date()
+): number | null {
   const raw = String(birthDate ?? '').trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
   const [y, m, d] = raw.split('-').map(Number);
@@ -325,7 +356,7 @@ export function computeAgeFromBirthDate(birthDate: string | null | undefined): n
   ) {
     return null;
   }
-  const now = new Date();
+  const now = nowDate;
   const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   if (dt.getTime() > todayUtc) return null;
 
@@ -456,11 +487,24 @@ export function validateGeneralInfoFields(
     emergency_contact_relationship?: string;
     experience?: string;
   },
-  options: { strictV2?: boolean; track?: string; requireEmergencyRelationship?: boolean } = {}
+  options: {
+    strictV2?: boolean;
+    track?: string;
+    requireEmergencyRelationship?: boolean;
+    minAge?: number;
+    maxAge?: number;
+  } = {}
 ): Record<string, string> {
   const errors: Record<string, string> = {};
   const strict = Boolean(options.strictV2);
   const isSecurity = options.track === 'security';
+  const isTeamTrack = Boolean(
+    options.track && ['security', 'media', 'press', 'volunteers'].includes(options.track)
+  );
+  const minBirthAge = options.minAge ?? (isTeamTrack ? TEAM_MIN_AGE : 12);
+  const maxBirthAge = options.maxAge ?? (isTeamTrack ? TEAM_MAX_AGE : 35);
+  const minFallbackAge = options.minAge ?? (isTeamTrack ? TEAM_MIN_AGE : 14);
+  const maxFallbackAge = options.maxAge ?? (isTeamTrack ? TEAM_MAX_AGE : 35);
 
   if (!input.gender || !['male', 'female'].includes(input.gender)) {
     errors.gender = 'Please select Female or Male division.';
@@ -474,19 +518,15 @@ export function validateGeneralInfoFields(
     errors.email = 'A valid email address is required.';
   }
 
-  if (isSecurity) {
-    if (input.birth_date && computeAgeFromBirthDate(input.birth_date) === null) {
-      errors.birth_date = 'Please enter a valid birth date.';
-    }
-  } else if (strict || input.birth_date !== undefined) {
+  if (strict || isSecurity || input.birth_date !== undefined) {
     const computedAge = computeAgeFromBirthDate(input.birth_date);
-    if (computedAge === null || computedAge < 12 || computedAge > 35) {
-      errors.birth_date = 'Please enter a valid birth date (applicant age must be between 12 and 35).';
+    if (computedAge === null || computedAge < minBirthAge || computedAge > maxBirthAge) {
+      errors.birth_date = `Please enter a valid birth date (applicant age must be between ${minBirthAge} and ${maxBirthAge}).`;
     }
   } else {
     const age = Number(input.age);
-    if (!Number.isFinite(age) || age < 14 || age > 35) {
-      errors.age = 'Applicant age must be between 14 and 35.';
+    if (!Number.isFinite(age) || age < minFallbackAge || age > maxFallbackAge) {
+      errors.age = `Applicant age must be between ${minFallbackAge} and ${maxFallbackAge}.`;
     }
   }
 
@@ -559,6 +599,8 @@ export function validateTeamIntakePayload(
     strictV2,
     track: payload.track,
     requireEmergencyRelationship: true,
+    minAge: TEAM_MIN_AGE,
+    maxAge: TEAM_MAX_AGE,
   });
 
   if (!payload.track || !['security', 'media', 'press', 'volunteers'].includes(payload.track)) {

@@ -19,9 +19,13 @@ import {
   MEDIA_QUESTIONS,
   PRESS_QUESTIONS,
   SECURITY_QUESTIONS,
+  TEAM_MAX_AGE,
+  TEAM_MIN_AGE,
   VOLUNTEER_QUESTIONS,
+  computeAgeFromBirthDate,
   formatApplicationAnswersForReview,
   formatMedicalDisclosureSummary,
+  getTeamBirthDateBounds,
   validateChairIntakePayload,
   validateTeamIntakePayload,
   wordCount,
@@ -384,7 +388,7 @@ test('Security intake validation: Personal Info, 3 Required Written Prompts (1-3
   );
   assert.ok(SECURITY_QUESTIONS.every((q) => q.kind === 'textarea' && q.minWords >= 1));
 
-  // Missing or blank answers for any of the 3 required Security questions must fail; missing birth_date is allowed for Security
+  // Missing or blank answers for any of the 3 required Security questions AND missing birth_date must fail
   const missingSecurityAnswers = validateTeamIntakePayload({
     track: 'security',
     gender: 'male',
@@ -409,14 +413,17 @@ test('Security intake validation: Personal Info, 3 Required Written Prompts (1-3
   assert.ok(missingSecurityAnswers.errors.security_high_pressure);
   assert.ok(missingSecurityAnswers.errors.security_unsafe_report);
   assert.ok(missingSecurityAnswers.errors.privacy_policy_accepted);
-  assert.equal(missingSecurityAnswers.errors.birth_date, undefined);
+  assert.ok(missingSecurityAnswers.errors.birth_date);
 
-  // Providing all 3 Security answers passes validation
+  const bounds = getTeamBirthDateBounds();
+
+  // Providing all 3 Security answers and valid 14–25 birth_date passes validation
   const validSecurity = validateTeamIntakePayload({
     track: 'security',
     gender: 'male',
     applicant_name: 'Tariq Al-Otaibi',
     email: 'tariq@example.com',
+    birth_date: bounds.max,
     grade_or_year: '11th Grade',
     institution: 'Leadership International School',
     phone: '+966501234567',
@@ -686,6 +693,133 @@ test('Redesigned intake forms: Media Q11-Q18 rules, Volunteers Q11-Q13 isolation
   assert.ok(invalidChair.errors.birth_date);
   assert.ok(invalidChair.errors.grade_or_year);
   assert.ok(invalidChair.errors.statement);
+});
+
+test('Organizing team applications enforce 14–25 age bounds across all 4 tracks without restricting Chair', () => {
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
+  const bounds = getTeamBirthDateBounds();
+
+  assert.equal(TEAM_MIN_AGE, 14);
+  assert.equal(TEAM_MAX_AGE, 25);
+  assert.equal(computeAgeFromBirthDate(bounds.max), 14);
+  assert.equal(computeAgeFromBirthDate(bounds.min), 25);
+
+  const shiftIsoDays = (iso: string, deltaDays: number) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d + deltaDays)).toISOString().slice(0, 10);
+  };
+
+  const tooYoungDob = shiftIsoDays(bounds.max, 1); // age 13
+  const tooOldDob = shiftIsoDays(bounds.min, -1); // age 26
+  assert.equal(computeAgeFromBirthDate(tooYoungDob), 13);
+  assert.equal(computeAgeFromBirthDate(tooOldDob), 26);
+
+  // Verify leap-day UTC edge consistency
+  const leapRef = new Date(Date.UTC(2028, 1, 29));
+  const leapBounds = getTeamBirthDateBounds(leapRef);
+  assert.equal(computeAgeFromBirthDate(leapBounds.max, leapRef), 14);
+  assert.equal(computeAgeFromBirthDate(leapBounds.min, leapRef), 25);
+  assert.equal(computeAgeFromBirthDate(shiftIsoDays(leapBounds.max, 1), leapRef), 13);
+  assert.equal(computeAgeFromBirthDate(shiftIsoDays(leapBounds.min, -1), leapRef), 26);
+
+  const common = {
+    intake_version: 2,
+    gender: 'female' as const,
+    applicant_name: 'Noura Al-Qahtani',
+    email: 'noura@example.com',
+    grade_or_year: '11th Grade',
+    institution: 'Leadership International School',
+    phone: '+966501234567',
+    emergency_phone: '+966509876543',
+    emergency_contact_relationship: 'Parent / Guardian',
+    experience: 'Model UN organizing experience.',
+    privacy_policy_accepted: true,
+    terms_accepted: true,
+  };
+
+  const trackCases: Array<{
+    track: 'media' | 'press' | 'volunteers' | 'security';
+    answers: Record<string, string>;
+  }> = [
+    {
+      track: 'media' as const,
+      answers: {
+        media_why_you: words(40),
+        media_equipment: 'Canon R6',
+        media_upload_device: 'Yes',
+        media_why_team: words(40),
+        media_attend_conference: 'Yes',
+        media_attend_orientation: 'Yes',
+        media_medical_concerns: 'N/A',
+        media_anything_else: 'None',
+      },
+    },
+    {
+      track: 'press' as const,
+      answers: {
+        press_why_join: words(22),
+        press_editorial_experience: 'Student press editor.',
+        press_fact_checking: 'Verify quotes directly with delegates.',
+        press_availability: 'All conference days.',
+      },
+    },
+    {
+      track: 'volunteers' as const,
+      answers: {
+        volunteer_why_lismun: 'Support delegate logistics.',
+        volunteer_conflict_disrespect: 'Remain calm and escalate.',
+        volunteer_medical_emergency: 'Notify medical response immediately.',
+      },
+    },
+    {
+      track: 'security' as const,
+      answers: {
+        security_why_team: 'Maintain safe venue protocol.',
+        security_high_pressure: 'Stay calm and coordinate cleanly.',
+        security_unsafe_report: 'Protect the delegate and escalate immediately to security leadership.',
+      },
+    },
+  ];
+
+  for (const tc of trackCases) {
+    const youngRes = validateTeamIntakePayload({ ...common, ...tc, birth_date: tooYoungDob });
+    assert.equal(youngRes.valid, false, `${tc.track} should reject age 13`);
+    assert.match(youngRes.errors.birth_date || '', /14 and 25/);
+
+    const oldRes = validateTeamIntakePayload({ ...common, ...tc, birth_date: tooOldDob });
+    assert.equal(oldRes.valid, false, `${tc.track} should reject age 26`);
+    assert.match(oldRes.errors.birth_date || '', /14 and 25/);
+
+    const minOk = validateTeamIntakePayload({ ...common, ...tc, birth_date: bounds.max });
+    assert.equal(minOk.valid, true, `${tc.track} should accept age 14`);
+
+    const maxOk = validateTeamIntakePayload({ ...common, ...tc, birth_date: bounds.min });
+    assert.equal(maxOk.valid, true, `${tc.track} should accept age 25`);
+  }
+
+  // Chair intake validation remains untouched (outside 14–25 team bounds)
+  const chair13And30 = {
+    intake_version: 2,
+    full_name: 'Salma Al-Harbi',
+    email: 'salma@example.com',
+    gender: 'female' as const,
+    grade_or_year: '11th Grade',
+    institution: 'Leadership International School',
+    phone: '+966501234567',
+    emergency_phone: '+966509876543',
+    experience: 'Chaired two committees.',
+    statement: 'Procedural fairness and rigorous debate.',
+    privacy_policy_accepted: true,
+    terms_accepted: true,
+  };
+  assert.equal(
+    validateChairIntakePayload({ ...chair13And30, birth_date: tooYoungDob }).errors.birth_date,
+    undefined
+  );
+  assert.equal(
+    validateChairIntakePayload({ ...chair13And30, birth_date: tooOldDob }).errors.birth_date,
+    undefined
+  );
 });
 
 test('Gmail BCC decision drafts: strict status filtering, deduplication, exact subjects, and URL-safe multi-batch splitting', () => {

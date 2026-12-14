@@ -17,7 +17,7 @@ const ToastContext = createContext<ToastContextValue>({
 });
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { toasts, pushToast, dismissToast, pauseToast, resumeToast } = useToasts();
+  const { toasts, pushToast, dismissToast } = useToasts();
   const addToast = useCallback(
     (title: string, tone: ToastMessage['tone'] = 'info', detail?: string) => {
       pushToast({ title, tone, detail });
@@ -28,12 +28,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   return (
     <ToastContext.Provider value={{ addToast }}>
       {children}
-      <ToastViewport
-        toasts={toasts}
-        onDismiss={dismissToast}
-        onPause={pauseToast}
-        onResume={resumeToast}
-      />
+      <ToastViewport toasts={toasts} onDismiss={dismissToast} />
     </ToastContext.Provider>
   );
 };
@@ -44,75 +39,34 @@ export function useToast(): ToastContextValue {
 
 export function useToasts() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const timersRef = useRef<Map<string, number>>(new Map());
-
-  const scheduleDismiss = useCallback((id: string, delayMs = 5000) => {
-    const existing = timersRef.current.get(id);
-    if (existing) window.clearTimeout(existing);
-    const timer = window.setTimeout(() => {
-      timersRef.current.delete(id);
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, delayMs);
-    timersRef.current.set(id, timer);
-  }, []);
-
-  const pauseToast = useCallback((id: string) => {
-    const existing = timersRef.current.get(id);
-    if (existing) {
-      window.clearTimeout(existing);
-      timersRef.current.delete(id);
-    }
-  }, []);
-
-  const resumeToast = useCallback(
-    (id: string) => {
-      scheduleDismiss(id, 3000);
-    },
-    [scheduleDismiss]
-  );
 
   const pushToast = useCallback(
     (toast: Omit<ToastMessage, 'id'>) => {
       const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       setToasts((prev) => [...prev.slice(-4), { ...toast, id }]);
-      scheduleDismiss(id, 5000);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 5000);
     },
-    [scheduleDismiss]
+    []
   );
 
   const dismissToast = useCallback((id: string) => {
-    const existing = timersRef.current.get(id);
-    if (existing) {
-      window.clearTimeout(existing);
-      timersRef.current.delete(id);
-    }
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  useEffect(() => {
-    const map = timersRef.current;
-    return () => {
-      for (const timer of map.values()) {
-        window.clearTimeout(timer);
-      }
-      map.clear();
-    };
-  }, []);
-
-  return { toasts, pushToast, dismissToast, pauseToast, resumeToast };
+  return { toasts, pushToast, dismissToast };
 }
 
 export const ToastViewport: React.FC<{
   toasts: ToastMessage[];
   onDismiss: (id: string) => void;
-  onPause?: (id: string) => void;
-  onResume?: (id: string) => void;
-}> = ({ toasts, onDismiss, onPause, onResume }) => {
+}> = ({ toasts, onDismiss }) => {
   if (toasts.length === 0) return null;
   return (
     <div
       aria-live="polite"
-      className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] z-[80] flex max-w-sm flex-col gap-2.5 sm:left-auto sm:w-full"
+      className="fixed right-5 bottom-5 z-[80] flex w-full max-w-sm flex-col gap-2.5"
     >
       {toasts.map((t) => {
         const frame =
@@ -140,10 +94,6 @@ export const ToastViewport: React.FC<{
         return (
           <div
             key={t.id}
-            onMouseEnter={() => onPause?.(t.id)}
-            onMouseLeave={() => onResume?.(t.id)}
-            onFocus={() => onPause?.(t.id)}
-            onBlur={() => onResume?.(t.id)}
             className={`portal-modal-enter flex items-start gap-3 border px-4 py-3 text-[#E8E1D2] shadow-xl shadow-black/45 backdrop-blur-md ${frame}`}
           >
             <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconTone}`} />
@@ -161,7 +111,7 @@ export const ToastViewport: React.FC<{
               type="button"
               onClick={() => onDismiss(t.id)}
               aria-label="Dismiss notification"
-              className="-mt-1 -mr-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center text-[#E8E1D2]/50 transition-colors hover:text-[#E8E1D2]"
+              className="text-[#E8E1D2]/45 transition-colors hover:text-[#E8E1D2]"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -469,37 +419,6 @@ export const ConfirmDialog: React.FC<{
   onConfirm,
 }) => {
   const [typed, setTyped] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
-  const cancelBtnRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) {
-      setTyped('');
-      return;
-    }
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const focusTimer = window.setTimeout(() => {
-      if (requireTypedText && inputRef.current) {
-        inputRef.current.focus();
-      } else {
-        cancelBtnRef.current?.focus();
-      }
-    }, 20);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) {
-        setTyped('');
-        onCancel();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.clearTimeout(focusTimer);
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open, busy, requireTypedText, onCancel]);
-
   if (!open) return null;
   const blocked = busy || Boolean(requireTypedText && typed.trim() !== requireTypedText);
 
@@ -507,13 +426,9 @@ export const ConfirmDialog: React.FC<{
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="confirm-dialog-title"
       className="fixed inset-0 z-[75] flex items-center justify-center bg-[#02060E]/88 p-4 backdrop-blur-sm"
       onClick={() => {
-        if (!busy) {
-          setTyped('');
-          onCancel();
-        }
+        if (!busy) onCancel();
       }}
     >
       <div
@@ -523,9 +438,7 @@ export const ConfirmDialog: React.FC<{
         <p className="font-mono text-[10px] tracking-[0.2em] text-[#B89A62] uppercase">
           Confirmation Required
         </p>
-        <h3 id="confirm-dialog-title" className="mt-1.5 font-display text-2xl font-medium text-[#F3EDE0]">
-          {title}
-        </h3>
+        <h3 className="mt-1.5 font-display text-2xl font-medium text-[#F3EDE0]">{title}</h3>
         <p className="mt-2 font-sans text-xs leading-relaxed text-[#E8E1D2]/75 md:text-sm">
           {message}
         </p>
@@ -535,10 +448,8 @@ export const ConfirmDialog: React.FC<{
               Type &quot;{requireTypedText}&quot; to confirm
             </label>
             <input
-              ref={inputRef}
               type="text"
               value={typed}
-              disabled={busy}
               onChange={(e) => setTyped(e.target.value)}
               className="portal-input mt-2 font-mono text-sm"
             />
@@ -546,14 +457,13 @@ export const ConfirmDialog: React.FC<{
         )}
         <div className="mt-6 flex items-center justify-end gap-3 border-t border-[#263D59]/60 pt-4">
           <button
-            ref={cancelBtnRef}
             type="button"
             disabled={busy}
             onClick={() => {
               setTyped('');
               onCancel();
             }}
-            className="portal-btn-secondary min-h-[44px] disabled:opacity-40"
+            className="portal-btn-secondary disabled:opacity-40"
           >
             Cancel
           </button>
@@ -564,9 +474,9 @@ export const ConfirmDialog: React.FC<{
               setTyped('');
               onConfirm();
             }}
-            className={`${destructive ? 'portal-btn-danger' : 'portal-btn-primary'} min-h-[44px] disabled:opacity-40`}
+            className={`${destructive ? 'portal-btn-danger' : 'portal-btn-primary'} disabled:opacity-40`}
           >
-            {busy ? 'Processing…' : confirmLabel}
+            {busy ? 'Working...' : confirmLabel}
           </button>
         </div>
       </div>
