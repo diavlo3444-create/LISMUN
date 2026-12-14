@@ -25,6 +25,34 @@ import type {
   HeadRecommendation,
 } from '../../shared/types.ts';
 
+import type pg from 'pg';
+
+async function syncApplicantAccountAccess(client: pg.PoolClient, email: string): Promise<void> {
+  // A staff account stays enabled only while at least one application for this
+  // email is accepted. This also handles applicants with multiple tracks.
+  const updated = await client.query<{ user_id: string; is_active: boolean }>(
+    `UPDATE profiles p
+     SET is_active = EXISTS (
+           SELECT 1 FROM applications a
+           WHERE lower(a.email) = lower(p.email) AND a.status = 'accepted'
+         ),
+         updated_at = now()
+     WHERE lower(p.email) = lower($1) AND p.role = 'staff'
+     RETURNING user_id, is_active`,
+    [email]
+  );
+
+  const inactiveUserIds = updated.rows.filter((row) => !row.is_active).map((row) => row.user_id);
+  if (inactiveUserIds.length > 0) {
+    await client.query(
+      `UPDATE sessions
+       SET revoked_at = now()
+       WHERE user_id = ANY($1::uuid[]) AND revoked_at IS NULL`,
+      [inactiveUserIds]
+    );
+  }
+}
+
 export const applicationsRouter = Router();
 
 applicationsRouter.use(attachAuthOptional);
@@ -487,6 +515,7 @@ applicationsRouter.patch('/:id/decision', async (req: AuthenticatedRequest, res,
         section: existing.gender,
         active: nextStatus === 'accepted',
       });
+      await syncApplicantAccountAccess(client, existing.email);
 
       await client.query(
         `INSERT INTO notifications (user_id, category, title, body)
@@ -585,6 +614,7 @@ applicationsRouter.post(
           section: cur.gender,
           active: nextStatus === 'accepted',
         });
+        await syncApplicantAccountAccess(client, cur.email);
 
         return appRes.rows[0];
       });
@@ -746,6 +776,7 @@ applicationsRouter.post(
           section: cur.gender,
           active: nextStatus === 'accepted',
         });
+        await syncApplicantAccountAccess(client, cur.email);
 
         return appRes.rows[0];
       });
