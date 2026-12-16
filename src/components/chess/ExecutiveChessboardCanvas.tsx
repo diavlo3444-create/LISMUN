@@ -806,7 +806,7 @@ export const ExecutiveChessboardCanvas: React.FC<
       <div
         ref={mountRef}
         className="h-full w-full"
-        aria-label="Interactive 3D Executive Board Chessboard. Standard 8 by 8 chessboard with all 32 starting pieces housing all 46 Executive Board members. Drag to orbit, scroll to zoom, and click any chess piece to inspect its assigned members."
+        aria-label={`Interactive 3D Executive Board Chessboard. Standard 8 by 8 chessboard with all 32 starting pieces housing all ${EXECUTIVE_BOARD_MEMBERS.length} Executive Board members. Drag to orbit, scroll to zoom, and click any chess piece to inspect its assigned members.`}
       />
 
       {contextLost && (

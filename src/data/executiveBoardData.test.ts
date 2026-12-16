@@ -211,17 +211,26 @@ test('Piece hierarchy, legend counts (32 pieces / 46 members), and IT Co-Heads a
   assert.equal(mohammedMagdi?.department, 'IT');
 
   // Shared pieces return every assigned member
-  assert.equal(getMembersBySquareNotation('A8').length, 2); // najla rami, marwan nasr
+  assert.equal(getMembersBySquareNotation('A8').length, 1); // najla rami
+  assert.equal(getMembersBySquareNotation('A1').length, 1); // marwan nasr
   assert.equal(getMembersBySquareNotation('B8').length, 3); // Areej, sa3ied, jawaher
-  assert.equal(getMembersBySquareNotation('C8').length, 2); // Maria aljaber, Jayda Yasser Gad
+  assert.equal(getMembersBySquareNotation('C8').length, 2); // Jayda Yasser Gad, Hazem Al Eraki
+  assert.equal(getMembersBySquareNotation('F8').length, 2); // saud alanazi, Mira Yassin
   assert.equal(getMembersBySquareNotation('B1').length, 2); // aya nezar, layan ahmed
-  assert.equal(getMembersBySquareNotation('C1').length, 2); // Ahmed Jamiel, jana hashem
-  assert.equal(getMembersBySquareNotation('F1').length, 2); // Elias Niazy, ahmed al amir
+  assert.equal(getMembersBySquareNotation('C1').length, 1); // Ahmed Jamiel
+  assert.equal(getMembersBySquareNotation('F1').length, 2); // ahmed al amir, Omar
+  assert.equal(getMembersBySquareNotation('G1').length, 2); // Elias Niazy, muaz al amir
+  assert.equal(getMembersBySquareNotation('C7').length, 3); // zeina, ward ajaj, lily
+  assert.equal(getMembersBySquareNotation('D7').length, 1); // middo wazzi
+  assert.equal(getMembersBySquareNotation('E7').length, 1); // rayan rihan
+  assert.equal(getMembersBySquareNotation('A2').length, 1); // jana hashem
+  assert.equal(getMembersBySquareNotation('B2').length, 1); // Rayyan Abu sharshoh
+  assert.equal(getMembersBySquareNotation('G2').length, 3); // maria hamadeh, Ziad Alhllak, Layan Abdeen
   assert.equal(getMembersBySquareNotation('H2').length, 2); // (prob eyad), loor al masri
 
-  // Verify Logistics has NO Zeina
+  // Verify Logistics has 4 members and NO Zeina
   const logistics = getMembersByDepartment('LOGISTICS');
-  assert.equal(logistics.length, 3);
+  assert.equal(logistics.length, 4);
   assert.ok(!logistics.some((m) => m.fullName.toLowerCase() === 'zeina'));
 
   // Verify every department has all expected members
@@ -231,14 +240,13 @@ test('Piece hierarchy, legend counts (32 pieces / 46 members), and IT Co-Heads a
   }
 });
 
-test('Exact PDF spellings, flagged ambiguities, and zero sensitive data exposure', () => {
+test('Updated positions, removed members absence, and zero sensitive data exposure', () => {
   const byName = (name: string) =>
     EXECUTIVE_BOARD_MEMBERS.find((m) => m.fullName === name);
 
   assert.equal(byName('mallak abbas')?.officialPosition, 'SG');
   assert.equal(byName('sollaf mustafa')?.officialPosition, 'SG');
   assert.equal(byName('mohammed walid')?.officialPosition, 'DSG');
-  assert.equal(byName('lily')?.officialPosition, 'USG');
   assert.equal(byName('marwan nasr')?.officialPosition, 'Senior advisors');
   assert.equal(byName('najla rami')?.officialPosition, 'Senior advisors');
   assert.equal(byName('(prob eyad)')?.department, 'PR');
@@ -246,6 +254,35 @@ test('Exact PDF spellings, flagged ambiguities, and zero sensitive data exposure
   assert.equal(byName('loor al masri')?.departments.includes('PR'), true);
   assert.equal(byName('ahmed jameil')?.department, 'DESIGN');
   assert.equal(byName('Ahmed Jamiel')?.department, 'HR');
+
+  // Requested position updates
+  assert.equal(byName('jana hashem')?.department, 'VOLUNTEERS');
+  assert.equal(byName('jana hashem')?.officialPosition, 'Head of Volunteers');
+  assert.equal(byName('jana samer')?.department, 'MARKETING');
+  assert.equal(byName('Hazem Al Eraki')?.department, 'MARKETING');
+  assert.equal(byName('Hazem Al Eraki')?.officialPosition, 'Head');
+  assert.equal(byName('Mira Yassin')?.department, 'DESIGN');
+  assert.equal(byName('Mira Yassin')?.officialPosition, 'Head');
+  assert.equal(byName('Omar')?.department, 'LOGISTICS');
+  assert.equal(byName('Omar')?.officialPosition, 'Head');
+  assert.equal(byName('Elias Niazy')?.department, 'LOGISTICS');
+  assert.equal(byName('Elias Niazy')?.officialPosition, 'Co-Head');
+  assert.equal(byName('lily')?.department, 'SECURITY');
+  assert.equal(byName('lily')?.officialPosition, 'Head of security');
+  assert.equal(byName('ward ajaj')?.department, 'SECURITY');
+  assert.equal(byName('ward ajaj')?.officialPosition, 'Head of security');
+  assert.equal(byName('middo wazzi')?.department, 'SECURITY');
+  assert.equal(byName('middo wazzi')?.officialPosition, 'Co-head of security');
+  assert.equal(byName('rayan rihan')?.department, 'CEREMONIES');
+  assert.equal(byName('rayan rihan')?.officialPosition, 'Head');
+  assert.equal(byName('Layan Abdeen')?.department, 'DCC');
+  assert.equal(byName('Layan Abdeen')?.officialPosition, 'Co head');
+
+  // Removed former officeholders are no longer listed
+  assert.equal(byName('Maria aljaber'), undefined);
+  assert.equal(byName('lana ahmed'), undefined);
+  assert.equal(byName('Mila farhat'), undefined);
+  assert.equal(byName('pearla'), undefined);
 
   const serialized = JSON.stringify(EXECUTIVE_BOARD_MEMBERS);
   assert.ok(!serialized.includes('@'), 'Must not contain email addresses');

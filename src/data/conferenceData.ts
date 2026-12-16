@@ -309,25 +309,8 @@ export const SECRETARIAT_OFFICES: SecretariatOffice[] = [
     motto: 'Ordo et Praecisio',
   },
   {
-    id: 'usg-lily',
-    accessionCode: 'ARCH. IV · USG',
-    title: 'Under-Secretary-General',
-    appointees: 'Lily',
-    division: 'Office of the Under-Secretary-General',
-    appointmentStatus: 'Session I Secretariat · Confirmed Officeholder',
-    coordinates: '52°05′12″N · 04°17′44″E',
-    portfolio:
-      'Stewards delegate services, academic standards, team coordination, and committee preparation to ensure a cohesive experience throughout Session I.',
-    responsibilities: [
-      'Academic & Committee Readiness Standards',
-      'Delegate Relations & Onboarding Coordination',
-      'Departmental Execution & Floor Support',
-    ],
-    motto: 'Scientia et Jurisprudentia',
-  },
-  {
     id: 'advisor-marwan-nasr',
-    accessionCode: 'ARCH. V · ADV',
+    accessionCode: 'ARCH. IV · ADV',
     title: 'Senior Advisor',
     appointees: 'Marwan Nasr',
     division: 'Executive Advisory Council',
@@ -344,7 +327,7 @@ export const SECRETARIAT_OFFICES: SecretariatOffice[] = [
   },
   {
     id: 'advisor-najla-rami',
-    accessionCode: 'ARCH. VI · ADV',
+    accessionCode: 'ARCH. V · ADV',
     title: 'Senior Advisor',
     appointees: 'Najla Rami',
     division: 'Executive Advisory Council',

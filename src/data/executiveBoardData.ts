@@ -150,19 +150,17 @@ function entry(
 }
 
 /**
- * Source of truth: /public/assets/aistudio/LISMUN_Organizational_Tree_986a56ef.pdf (Page 1)
- *
- * All 46 unique Executive Board individuals mapped across 32 standard chess pieces:
+ * Executive Board individuals mapped across 32 standard chess pieces:
  * - Kings (E8, E1): Secretaries-General (sollaf mustafa, mallak abbas)
  * - Queens (D1 primary, D8 shared court mirror): Deputy Secretary-General (mohammed walid)
- * - Rooks (A8, A1, H8, H1): Senior Advisors & USG (SECRETARIES on A8 & A1) + both IT Co-Heads (Mohammed magdi on H8, Ahmed Magdi on H1)
+ * - Rooks (A8, A1, H8, H1): Senior Advisors (SECRETARIES on A8 & A1) + both IT Co-Heads (Mohammed magdi on H8, Ahmed Magdi on H1)
  * - Bishops (C8, F8, C1, F1): Same-department Heads (MARKETING on C8, DESIGN on F8, HR on C1, LOGISTICS on F1)
  * - Knights (B8, G8, B1, G1): Same-department Co-Heads (MARKETING on B8, DESIGN on G8, HR on B1, LOGISTICS on G1)
  * - Pawns (A7..H7, A2..H2): Same-department Members & Department Leaders grouped strictly within their single department
  */
 export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   // =========================================================================
-  // SECRETARIES (6 Unique Individuals)
+  // SECRETARIES (5 Unique Individuals — Lily moved from USG to Security)
   // =========================================================================
   entry(
     'sec-sg-sollaf',
@@ -207,15 +205,6 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'SECRETARIES',
     ['SECRETARIES'],
     'Senior Executive & Advisory Leadership',
-    'A8'
-  ),
-  entry(
-    'sec-usg-lily',
-    'lily',
-    'USG',
-    'SECRETARIES',
-    ['SECRETARIES'],
-    'Senior Executive Leadership · Under-Secretary-General',
     'A1'
   ),
 
@@ -254,8 +243,8 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   // MARKETING (8 Members — C8 Bishop, B8 Knight, A7 & B7 Pawns)
   // =========================================================================
   entry(
-    'mkt-head-maria',
-    'Maria aljaber',
+    'mkt-head-jayda',
+    'Jayda Yasser Gad',
     'Head',
     'MARKETING',
     ['MARKETING'],
@@ -263,8 +252,8 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'C8'
   ),
   entry(
-    'mkt-head-jayda',
-    'Jayda Yasser Gad',
+    'mkt-head-hazem',
+    'Hazem Al Eraki',
     'Head',
     'MARKETING',
     ['MARKETING'],
@@ -327,11 +316,20 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   ),
 
   // =========================================================================
-  // DESIGN (4 Members — F8 Bishop, G8 Knight, G7 Pawn)
+  // DESIGN (5 Members — F8 Bishop, G8 Knight, G7 Pawn)
   // =========================================================================
   entry(
     'des-head-saud',
     'saud alanazi',
+    'Head',
+    'DESIGN',
+    ['DESIGN'],
+    'Department Head',
+    'F8'
+  ),
+  entry(
+    'des-head-mira',
+    'Mira Yassin',
     'Head',
     'DESIGN',
     ['DESIGN'],
@@ -367,20 +365,11 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   ),
 
   // =========================================================================
-  // HR (4 Members — C1 Bishop, B1 Knight)
+  // HR (3 Members — C1 Bishop, B1 Knight; Jana moved to Volunteers)
   // =========================================================================
   entry(
     'hr-head-ahmed',
     'Ahmed Jamiel',
-    'Head',
-    'HR',
-    ['HR'],
-    'Department Head',
-    'C1'
-  ),
-  entry(
-    'hr-head-jana',
-    'jana hashem',
     'Head',
     'HR',
     ['HR'],
@@ -407,17 +396,8 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   ),
 
   // =========================================================================
-  // LOGISTICS (3 Members — F1 Bishop, G1 Knight)
+  // LOGISTICS (4 Members — F1 Bishop, G1 Knight)
   // =========================================================================
-  entry(
-    'log-head-elias',
-    'Elias Niazy',
-    'Head',
-    'LOGISTICS',
-    ['LOGISTICS'],
-    'Department Head',
-    'F1'
-  ),
   entry(
     'log-head-ahmed',
     'ahmed al amir',
@@ -426,6 +406,24 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     ['LOGISTICS'],
     'Department Head',
     'F1'
+  ),
+  entry(
+    'log-head-omar',
+    'Omar',
+    'Head',
+    'LOGISTICS',
+    ['LOGISTICS'],
+    'Department Head',
+    'F1'
+  ),
+  entry(
+    'log-co-elias',
+    'Elias Niazy',
+    'Co-Head',
+    'LOGISTICS',
+    ['LOGISTICS'],
+    'Department Co-Head',
+    'G1'
   ),
   entry(
     'log-co-muaz',
@@ -438,7 +436,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   ),
 
   // =========================================================================
-  // SECURITY (3 Members — C7 Heads Pawn, D7 Co-Head Pawn)
+  // SECURITY (4 Members — C7 Heads Pawn, D7 Co-Head Pawn)
   // =========================================================================
   entry(
     'sec-head-zeina',
@@ -450,17 +448,26 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'C7'
   ),
   entry(
-    'sec-head-middo',
-    'middo wazzi',
-    'Male head of security',
+    'sec-head-ward',
+    'ward ajaj',
+    'Head of security',
     'SECURITY',
     ['SECURITY'],
     'Department Head',
     'C7'
   ),
   entry(
-    'sec-co-ward',
-    'ward ajaj',
+    'sec-head-lily',
+    'lily',
+    'Head of security',
+    'SECURITY',
+    ['SECURITY'],
+    'Department Head',
+    'C7'
+  ),
+  entry(
+    'sec-co-middo',
+    'middo wazzi',
     'Co-head of security',
     'SECURITY',
     ['SECURITY'],
@@ -472,8 +479,8 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   // CEREMONIES (2 Members — E7 Head Pawn, F7 Co-Head Pawn)
   // =========================================================================
   entry(
-    'cer-head-mila',
-    'Mila farhat',
+    'cer-head-rayan',
+    'rayan rihan',
     'Head',
     'CEREMONIES',
     ['CEREMONIES'],
@@ -491,12 +498,12 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   ),
 
   // =========================================================================
-  // VOLUNTEERS (3 Members — A2 Heads Pawn, B2 Co-Head Pawn)
+  // VOLUNTEERS (2 Members — A2 & B2 Pawns)
   // =========================================================================
   entry(
-    'vol-head-lana',
-    'lana ahmed',
-    'Female head of vol',
+    'vol-head-jana',
+    'jana hashem',
+    'Head of Volunteers',
     'VOLUNTEERS',
     ['VOLUNTEERS'],
     'Department Head',
@@ -509,15 +516,6 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'VOLUNTEERS',
     ['VOLUNTEERS'],
     'Department Head',
-    'A2'
-  ),
-  entry(
-    'vol-co-rayan',
-    'rayan rihan',
-    'Co-head',
-    'VOLUNTEERS',
-    ['VOLUNTEERS'],
-    'Department Co-Head',
     'B2'
   ),
 
@@ -553,21 +551,12 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   ),
 
   // =========================================================================
-  // PRESS (3 Members — E2 Heads Pawn, F2 Co-Head Pawn)
+  // PRESS (2 Members — E2 Head Pawn, F2 Co-Head Pawn)
   // =========================================================================
   entry(
     'prs-head-eyad',
     'eyad hisham',
     'Male Head',
-    'PRESS',
-    ['PRESS'],
-    'Department Head',
-    'E2'
-  ),
-  entry(
-    'prs-head-pearla',
-    'pearla',
-    'Female head',
     'PRESS',
     ['PRESS'],
     'Department Head',
@@ -584,7 +573,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   ),
 
   // =========================================================================
-  // DCC (2 Dedicated Members + loor al masri dual DCC & PR — G2 Pawn)
+  // DCC (3 Dedicated Members + loor al masri dual DCC & PR — G2 Pawn)
   // =========================================================================
   entry(
     'dcc-head-maria',
@@ -598,6 +587,15 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   entry(
     'dcc-co-ziad',
     'Ziad Alhllak',
+    'Co head',
+    'DCC',
+    ['DCC'],
+    'Department Co-Head',
+    'G2'
+  ),
+  entry(
+    'dcc-co-layan',
+    'Layan Abdeen',
     'Co head',
     'DCC',
     ['DCC'],
@@ -747,7 +745,7 @@ export const CHESS_PIECE_LEGEND: readonly ChessHierarchyLegendItem[] = [
   {
     pieceType: 'rook',
     pieceLabel: 'Rook',
-    hierarchyTitle: 'Advisors, USG & IT Co-Heads',
+    hierarchyTitle: 'Senior Advisors & IT Co-Heads',
     scopeDescription: `4 pieces (A8, A1, H8, H1) · ${MEMBER_COUNTS.rook} officers incl. IT Co-Heads.`,
     count: PHYSICAL_COUNTS.rook,
     memberCount: MEMBER_COUNTS.rook,
