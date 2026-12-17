@@ -604,24 +604,15 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   ),
 
   // =========================================================================
-  // PR (2 Members — H2 Pawn)
+  // PR (1 Member — H2 Pawn)
   // =========================================================================
   entry(
-    'pr-head-eyad',
-    '(prob eyad)',
-    'Head',
-    'PR',
-    ['PR'],
-    'Department Head',
-    'H2'
-  ),
-  entry(
-    'pr-dcc-co-loor',
+    'pr-head-loor',
     'loor al masri',
-    'Co head',
+    'Head of PR · Co-Head of DCC',
     'DCC & PR',
     ['DCC', 'PR'],
-    'Department Co-Head',
+    'Department Head (PR) · Co-Head (DCC)',
     'H2'
   ),
 ];

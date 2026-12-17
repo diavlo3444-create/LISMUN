@@ -135,8 +135,8 @@ test('Every occupied board square resolves cleanly and contains ONLY members fro
   }
 });
 
-test('All 46 unique PDF individuals appear exactly once on valid starting squares', () => {
-  assert.equal(EXECUTIVE_BOARD_MEMBERS.length, 46);
+test('All 45 unique Executive Board individuals appear exactly once on valid starting squares', () => {
+  assert.equal(EXECUTIVE_BOARD_MEMBERS.length, 45);
 
   const ids = new Set<string>();
   const normalizedNames = new Set<string>();
@@ -164,7 +164,7 @@ test('All 46 unique PDF individuals appear exactly once on valid starting square
   }
 });
 
-test('Piece hierarchy, legend counts (32 pieces / 46 members), and IT Co-Heads as Rooks hold', () => {
+test('Piece hierarchy, legend counts (32 pieces / 45 members), and IT Co-Heads as Rooks hold', () => {
   const memberCounts = getHierarchyCounts();
   const totalFromMemberCounts =
     memberCounts.king +
@@ -173,13 +173,13 @@ test('Piece hierarchy, legend counts (32 pieces / 46 members), and IT Co-Heads a
     memberCounts.bishop +
     memberCounts.knight +
     memberCounts.pawn;
-  assert.equal(totalFromMemberCounts, 46);
+  assert.equal(totalFromMemberCounts, 45);
 
   const legendPhysicalTotal = CHESS_PIECE_LEGEND.reduce((acc, item) => acc + item.count, 0);
   assert.equal(legendPhysicalTotal, 32);
 
   const legendMemberTotal = CHESS_PIECE_LEGEND.reduce((acc, item) => acc + item.memberCount, 0);
-  assert.equal(legendMemberTotal, 46);
+  assert.equal(legendMemberTotal, 45);
 
   // Kings are SG on E8 & E1
   const kings = EXECUTIVE_BOARD_MEMBERS.filter((m) => m.pieceType === 'king');
@@ -226,18 +226,21 @@ test('Piece hierarchy, legend counts (32 pieces / 46 members), and IT Co-Heads a
   assert.equal(getMembersBySquareNotation('A2').length, 1); // jana hashem
   assert.equal(getMembersBySquareNotation('B2').length, 1); // Rayyan Abu sharshoh
   assert.equal(getMembersBySquareNotation('G2').length, 3); // maria hamadeh, Ziad Alhllak, Layan Abdeen
-  assert.equal(getMembersBySquareNotation('H2').length, 2); // (prob eyad), loor al masri
+  assert.equal(getMembersBySquareNotation('H2').length, 1); // loor al masri
 
   // Verify Logistics has 4 members and NO Zeina
   const logistics = getMembersByDepartment('LOGISTICS');
   assert.equal(logistics.length, 4);
   assert.ok(!logistics.some((m) => m.fullName.toLowerCase() === 'zeina'));
 
-  // Verify every department has all expected members
+  // Verify every department has all expected members (PR is exclusively loor al masri)
   for (const dept of EXECUTIVE_DEPARTMENTS) {
     const members = getMembersByDepartment(dept);
-    assert.ok(members.length >= 2, `Expected >= 2 members in ${dept}`);
+    const minExpected = dept === 'PR' ? 1 : 2;
+    assert.ok(members.length >= minExpected, `Expected >= ${minExpected} members in ${dept}`);
   }
+  assert.equal(getMembersByDepartment('PR').length, 1);
+  assert.equal(getMembersByDepartment('PR')[0]?.fullName, 'loor al masri');
 });
 
 test('Updated positions, removed members absence, and zero sensitive data exposure', () => {
@@ -249,7 +252,8 @@ test('Updated positions, removed members absence, and zero sensitive data exposu
   assert.equal(byName('mohammed walid')?.officialPosition, 'DSG');
   assert.equal(byName('marwan nasr')?.officialPosition, 'Senior advisors');
   assert.equal(byName('najla rami')?.officialPosition, 'Senior advisors');
-  assert.equal(byName('(prob eyad)')?.department, 'PR');
+  assert.equal(byName('(prob eyad)'), undefined);
+  assert.equal(byName('loor al masri')?.officialPosition, 'Head of PR · Co-Head of DCC');
   assert.equal(byName('loor al masri')?.departments.includes('DCC'), true);
   assert.equal(byName('loor al masri')?.departments.includes('PR'), true);
   assert.equal(byName('ahmed jameil')?.department, 'DESIGN');
