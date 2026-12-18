@@ -316,7 +316,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   ),
 
   // =========================================================================
-  // DESIGN (5 Members — F8 Bishop, G8 Knight, G7 Pawn)
+  // DESIGN (4 Dedicated Members + Alya Ismail dual PRESS & DESIGN — F8 Bishop, G8 Knight, G7 Pawn)
   // =========================================================================
   entry(
     'des-head-saud',
@@ -348,15 +348,6 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   entry(
     'des-mem-ahmed',
     'ahmed jameil',
-    'Members',
-    'DESIGN',
-    ['DESIGN'],
-    'Department Member',
-    'G7'
-  ),
-  entry(
-    'des-mem-alya',
-    'alya ismail',
     'Members',
     'DESIGN',
     ['DESIGN'],
@@ -479,9 +470,9 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   // CEREMONIES (2 Members — E7 Head Pawn, F7 Co-Head Pawn)
   // =========================================================================
   entry(
-    'cer-head-rayan',
-    'rayan rihan',
-    'Head',
+    'cer-head-nora',
+    'Nora Almolify',
+    'Female Head of Ceremonies',
     'CEREMONIES',
     ['CEREMONIES'],
     'Department Head',
@@ -498,11 +489,20 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   ),
 
   // =========================================================================
-  // VOLUNTEERS (2 Members — A2 & B2 Pawns)
+  // VOLUNTEERS (3 Members — A2 & B2 Pawns)
   // =========================================================================
   entry(
     'vol-head-jana',
     'jana hashem',
+    'Head of Volunteers',
+    'VOLUNTEERS',
+    ['VOLUNTEERS'],
+    'Department Head',
+    'A2'
+  ),
+  entry(
+    'vol-head-rayan-rihan',
+    'rayan rihan',
     'Head of Volunteers',
     'VOLUNTEERS',
     ['VOLUNTEERS'],
@@ -551,7 +551,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   ),
 
   // =========================================================================
-  // PRESS (2 Members — E2 Head Pawn, F2 Co-Head Pawn)
+  // PRESS (3 Members — E2 Heads Pawn, F2 Co-Head Pawn)
   // =========================================================================
   entry(
     'prs-head-eyad',
@@ -560,6 +560,15 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'PRESS',
     ['PRESS'],
     'Department Head',
+    'E2'
+  ),
+  entry(
+    'prs-head-alya',
+    'Alya Ismail',
+    'Female Head of Press · Design Member',
+    'PRESS & DESIGN',
+    ['PRESS', 'DESIGN'],
+    'Department Head (Press) · Member (Design)',
     'E2'
   ),
   entry(
@@ -604,15 +613,24 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   ),
 
   // =========================================================================
-  // PR (1 Member — H2 Pawn)
+  // PR (2 Members — H2 Pawn)
   // =========================================================================
   entry(
-    'pr-head-loor',
+    'pr-head-eyad-haytham',
+    'Eyad Haytham',
+    'Head of PR',
+    'PR',
+    ['PR'],
+    'Department Head',
+    'H2'
+  ),
+  entry(
+    'pr-dcc-co-loor',
     'loor al masri',
-    'Head of PR · Co-Head of DCC',
+    'Co-Head of PR · Co-Head of DCC',
     'DCC & PR',
     ['DCC', 'PR'],
-    'Department Head (PR) · Co-Head (DCC)',
+    'Department Co-Head',
     'H2'
   ),
 ];

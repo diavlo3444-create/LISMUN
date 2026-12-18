@@ -135,8 +135,8 @@ test('Every occupied board square resolves cleanly and contains ONLY members fro
   }
 });
 
-test('All 45 unique Executive Board individuals appear exactly once on valid starting squares', () => {
-  assert.equal(EXECUTIVE_BOARD_MEMBERS.length, 45);
+test('All 47 unique Executive Board individuals appear exactly once on valid starting squares', () => {
+  assert.equal(EXECUTIVE_BOARD_MEMBERS.length, 47);
 
   const ids = new Set<string>();
   const normalizedNames = new Set<string>();
@@ -164,7 +164,7 @@ test('All 45 unique Executive Board individuals appear exactly once on valid sta
   }
 });
 
-test('Piece hierarchy, legend counts (32 pieces / 45 members), and IT Co-Heads as Rooks hold', () => {
+test('Piece hierarchy, legend counts (32 pieces / 47 members), and IT Co-Heads as Rooks hold', () => {
   const memberCounts = getHierarchyCounts();
   const totalFromMemberCounts =
     memberCounts.king +
@@ -173,13 +173,13 @@ test('Piece hierarchy, legend counts (32 pieces / 45 members), and IT Co-Heads a
     memberCounts.bishop +
     memberCounts.knight +
     memberCounts.pawn;
-  assert.equal(totalFromMemberCounts, 45);
+  assert.equal(totalFromMemberCounts, 47);
 
   const legendPhysicalTotal = CHESS_PIECE_LEGEND.reduce((acc, item) => acc + item.count, 0);
   assert.equal(legendPhysicalTotal, 32);
 
   const legendMemberTotal = CHESS_PIECE_LEGEND.reduce((acc, item) => acc + item.memberCount, 0);
-  assert.equal(legendMemberTotal, 45);
+  assert.equal(legendMemberTotal, 47);
 
   // Kings are SG on E8 & E1
   const kings = EXECUTIVE_BOARD_MEMBERS.filter((m) => m.pieceType === 'king');
@@ -222,25 +222,28 @@ test('Piece hierarchy, legend counts (32 pieces / 45 members), and IT Co-Heads a
   assert.equal(getMembersBySquareNotation('G1').length, 2); // Elias Niazy, muaz al amir
   assert.equal(getMembersBySquareNotation('C7').length, 3); // zeina, ward ajaj, lily
   assert.equal(getMembersBySquareNotation('D7').length, 1); // middo wazzi
-  assert.equal(getMembersBySquareNotation('E7').length, 1); // rayan rihan
-  assert.equal(getMembersBySquareNotation('A2').length, 1); // jana hashem
+  assert.equal(getMembersBySquareNotation('E7').length, 1); // Nora Almolify
+  assert.equal(getMembersBySquareNotation('A2').length, 2); // jana hashem, rayan rihan
   assert.equal(getMembersBySquareNotation('B2').length, 1); // Rayyan Abu sharshoh
+  assert.equal(getMembersBySquareNotation('G7').length, 1); // ahmed jameil
+  assert.equal(getMembersBySquareNotation('E2').length, 2); // eyad hisham, Alya Ismail
   assert.equal(getMembersBySquareNotation('G2').length, 3); // maria hamadeh, Ziad Alhllak, Layan Abdeen
-  assert.equal(getMembersBySquareNotation('H2').length, 1); // loor al masri
+  assert.equal(getMembersBySquareNotation('H2').length, 2); // Eyad Haytham, loor al masri
 
   // Verify Logistics has 4 members and NO Zeina
   const logistics = getMembersByDepartment('LOGISTICS');
   assert.equal(logistics.length, 4);
   assert.ok(!logistics.some((m) => m.fullName.toLowerCase() === 'zeina'));
 
-  // Verify every department has all expected members (PR is exclusively loor al masri)
+  // Verify Loor is NOT in Ceremonies
+  const ceremonies = getMembersByDepartment('CEREMONIES');
+  assert.ok(!ceremonies.some((m) => m.fullName.toLowerCase().includes('loor')));
+
+  // Verify every department has at least 2 members
   for (const dept of EXECUTIVE_DEPARTMENTS) {
     const members = getMembersByDepartment(dept);
-    const minExpected = dept === 'PR' ? 1 : 2;
-    assert.ok(members.length >= minExpected, `Expected >= ${minExpected} members in ${dept}`);
+    assert.ok(members.length >= 2, `Expected >= 2 members in ${dept}`);
   }
-  assert.equal(getMembersByDepartment('PR').length, 1);
-  assert.equal(getMembersByDepartment('PR')[0]?.fullName, 'loor al masri');
 });
 
 test('Updated positions, removed members absence, and zero sensitive data exposure', () => {
@@ -253,9 +256,14 @@ test('Updated positions, removed members absence, and zero sensitive data exposu
   assert.equal(byName('marwan nasr')?.officialPosition, 'Senior advisors');
   assert.equal(byName('najla rami')?.officialPosition, 'Senior advisors');
   assert.equal(byName('(prob eyad)'), undefined);
-  assert.equal(byName('loor al masri')?.officialPosition, 'Head of PR · Co-Head of DCC');
+  assert.equal(byName('Eyad Haytham')?.department, 'PR');
+  assert.equal(byName('Eyad Haytham')?.officialPosition, 'Head of PR');
+  assert.equal(byName('eyad hisham')?.department, 'PRESS');
+  assert.equal(byName('eyad hisham')?.officialPosition, 'Male Head');
+  assert.equal(byName('loor al masri')?.officialPosition, 'Co-Head of PR · Co-Head of DCC');
   assert.equal(byName('loor al masri')?.departments.includes('DCC'), true);
   assert.equal(byName('loor al masri')?.departments.includes('PR'), true);
+  assert.equal(byName('loor al masri')?.departments.includes('CEREMONIES'), false);
   assert.equal(byName('ahmed jameil')?.department, 'DESIGN');
   assert.equal(byName('Ahmed Jamiel')?.department, 'HR');
 
@@ -277,8 +285,13 @@ test('Updated positions, removed members absence, and zero sensitive data exposu
   assert.equal(byName('ward ajaj')?.officialPosition, 'Head of security');
   assert.equal(byName('middo wazzi')?.department, 'SECURITY');
   assert.equal(byName('middo wazzi')?.officialPosition, 'Co-head of security');
-  assert.equal(byName('rayan rihan')?.department, 'CEREMONIES');
-  assert.equal(byName('rayan rihan')?.officialPosition, 'Head');
+  assert.equal(byName('Nora Almolify')?.department, 'CEREMONIES');
+  assert.equal(byName('Nora Almolify')?.officialPosition, 'Female Head of Ceremonies');
+  assert.equal(byName('rayan rihan')?.department, 'VOLUNTEERS');
+  assert.equal(byName('rayan rihan')?.officialPosition, 'Head of Volunteers');
+  assert.equal(byName('Alya Ismail')?.officialPosition, 'Female Head of Press · Design Member');
+  assert.equal(byName('Alya Ismail')?.departments.includes('PRESS'), true);
+  assert.equal(byName('Alya Ismail')?.departments.includes('DESIGN'), true);
   assert.equal(byName('Layan Abdeen')?.department, 'DCC');
   assert.equal(byName('Layan Abdeen')?.officialPosition, 'Co head');
 
