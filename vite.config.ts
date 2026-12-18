@@ -60,9 +60,31 @@ export default defineConfig(() => {
       },
     ],
     resolve: {
+      dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'three',
+        'three/addons/controls/OrbitControls.js',
+        'three/addons/environments/RoomEnvironment.js',
+        'gsap',
+        'gsap/ScrollTrigger',
+        'lucide-react',
+        'motion/react',
+        'd3-geo',
+        'topojson-client',
+        'jsqr',
+        'libphonenumber-js',
+        'qrcode.react',
+      ],
     },
     server: {
       host: '0.0.0.0',

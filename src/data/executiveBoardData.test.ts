@@ -260,8 +260,9 @@ test('Updated positions, removed members absence, and zero sensitive data exposu
   assert.equal(byName('Eyad Haytham')?.officialPosition, 'Head of PR');
   assert.equal(byName('eyad hisham')?.department, 'PRESS');
   assert.equal(byName('eyad hisham')?.officialPosition, 'Male Head');
-  assert.equal(byName('loor al masri')?.officialPosition, 'Co-Head of PR · Co-Head of DCC');
-  assert.equal(byName('loor al masri')?.departments.includes('DCC'), true);
+  assert.equal(byName('loor al masri')?.department, 'PR');
+  assert.equal(byName('loor al masri')?.officialPosition, 'Co-Head of PR');
+  assert.equal(byName('loor al masri')?.departments.includes('DCC'), false);
   assert.equal(byName('loor al masri')?.departments.includes('PR'), true);
   assert.equal(byName('loor al masri')?.departments.includes('CEREMONIES'), false);
   assert.equal(byName('ahmed jameil')?.department, 'DESIGN');

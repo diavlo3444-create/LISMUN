@@ -582,7 +582,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   ),
 
   // =========================================================================
-  // DCC (3 Dedicated Members + loor al masri dual DCC & PR — G2 Pawn)
+  // DCC (3 Members — G2 Pawn)
   // =========================================================================
   entry(
     'dcc-head-maria',
@@ -625,11 +625,11 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'H2'
   ),
   entry(
-    'pr-dcc-co-loor',
+    'pr-co-loor',
     'loor al masri',
-    'Co-Head of PR · Co-Head of DCC',
-    'DCC & PR',
-    ['DCC', 'PR'],
+    'Co-Head of PR',
+    'PR',
+    ['PR'],
     'Department Co-Head',
     'H2'
   ),
