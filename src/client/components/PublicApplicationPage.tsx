@@ -122,6 +122,19 @@ const EMPTY_ANSWERS_BY_TRACK: Record<TeamTrack, Record<string, string>> = {
   security: {},
 };
 
+function sanitizeVolunteerDraftAnswers(
+  raw: Record<string, string> | undefined
+): Record<string, string> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    // Q14 is sensitive medical data and must never be persisted in or restored from browser drafts
+    if (key === 'volunteer_medical_info') continue;
+    if (typeof value === 'string') out[key] = value;
+  }
+  return out;
+}
+
 function readInitialDraft(): Partial<SavedDraftState> {
   if (typeof window === 'undefined') return {};
   try {
@@ -129,7 +142,41 @@ function readInitialDraft(): Partial<SavedDraftState> {
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Partial<SavedDraftState>;
     if (!parsed || typeof parsed !== 'object') return {};
-    return parsed;
+    const rawAnswers =
+      parsed.answersByTrack && typeof parsed.answersByTrack === 'object'
+        ? parsed.answersByTrack
+        : undefined;
+    const isValidTrack =
+      parsed.track === 'media' ||
+      parsed.track === 'volunteers' ||
+      parsed.track === 'press' ||
+      parsed.track === 'security';
+    return {
+      ...parsed,
+      track: isValidTrack ? parsed.track : 'media',
+      answersByTrack: {
+        media:
+          rawAnswers?.media && typeof rawAnswers.media === 'object'
+            ? { ...rawAnswers.media }
+            : {},
+        volunteers: sanitizeVolunteerDraftAnswers(rawAnswers?.volunteers),
+        press:
+          rawAnswers?.press && typeof rawAnswers.press === 'object'
+            ? { ...rawAnswers.press }
+            : {},
+        security:
+          rawAnswers?.security && typeof rawAnswers.security === 'object'
+            ? { ...rawAnswers.security }
+            : {},
+      },
+      medHas: parsed.track === 'volunteers' ? false : Boolean(parsed.medHas),
+      medDetails:
+        parsed.track === 'volunteers'
+          ? ''
+          : typeof parsed.medDetails === 'string'
+            ? parsed.medDetails
+            : '',
+    };
   } catch {
     return {};
   }
@@ -155,6 +202,7 @@ export const PublicApplicationPage: React.FC<{
   embedded?: boolean;
 }> = ({ embedded = false }) => {
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const submittingRef = useRef(false);
   const initialDraft = useMemo(() => readInitialDraft(), []);
 
   const scrollWorkspaceIntoView = () => {
@@ -164,6 +212,43 @@ export const PublicApplicationPage: React.FC<{
     } else {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+  };
+
+  const scrollToFirstError = (errors: Record<string, string>) => {
+    if (typeof window === 'undefined') return;
+    const firstKey = Object.keys(errors)[0];
+    if (!firstKey) {
+      scrollWorkspaceIntoView();
+      return;
+    }
+    const profileIdMap: Record<string, string> = {
+      applicant_name: 'app-fullname',
+      email: 'app-email',
+      gender: 'app-gender',
+      birth_date: 'app-birthdate',
+      grade_or_year: 'app-grade',
+      institution: 'app-school',
+      phone: 'app-phone',
+      emergency_phone: 'app-emergency-phone',
+      emergency_contact_relationship: 'app-emergency-relationship',
+      experience: 'app-experience',
+      portfolio_url: 'app-portfolio',
+    };
+    window.requestAnimationFrame(() => {
+      const targetId = profileIdMap[firstKey];
+      const el =
+        (targetId ? document.getElementById(targetId) : null) ||
+        document.getElementById(`q-${firstKey}`) ||
+        document.getElementById(`field-${firstKey}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if ('focus' in el && typeof (el as HTMLElement).focus === 'function') {
+          (el as HTMLElement).focus({ preventScroll: true });
+        }
+      } else {
+        scrollWorkspaceIntoView();
+      }
+    });
   };
 
   const [stage, setStage] = useState<ApplicationStage>(() =>
@@ -276,10 +361,13 @@ export const PublicApplicationPage: React.FC<{
       emergencyRelationship,
       experience,
       attachments,
-      answersByTrack,
+      answersByTrack: {
+        ...answersByTrack,
+        volunteers: sanitizeVolunteerDraftAnswers(answersByTrack.volunteers),
+      },
       portfolioUrl,
-      medHas,
-      medDetails,
+      medHas: track === 'volunteers' ? false : medHas,
+      medDetails: track === 'volunteers' ? '' : medDetails,
     };
     try {
       window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
@@ -550,6 +638,7 @@ export const PublicApplicationPage: React.FC<{
 
   const submitFinalApplication = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || submitting) return;
     setErrorMsg('');
 
     const sanitizedAnswers = buildSanitizedAnswersForTrack();
@@ -594,7 +683,7 @@ export const PublicApplicationPage: React.FC<{
       if (Object.keys(check.errors).some((k) => profileKeys.has(k))) {
         setStage(1);
       }
-      scrollWorkspaceIntoView();
+      scrollToFirstError(check.errors);
       return;
     }
 
@@ -604,7 +693,17 @@ export const PublicApplicationPage: React.FC<{
     const secAllergiesDetail = secAllergiesYes
       ? String(sanitizedAnswers.security_allergies_details ?? '').trim()
       : '';
+    const volMedRaw =
+      track === 'volunteers'
+        ? String(sanitizedAnswers.volunteer_medical_info ?? '').trim()
+        : '';
+    const volMedHasConditions =
+      track === 'volunteers' &&
+      Boolean(volMedRaw) &&
+      !isNAValue(volMedRaw) &&
+      volMedRaw.toLowerCase() !== 'no';
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const res = await apiRequest<{ application_code: string }>(
@@ -640,20 +739,24 @@ export const PublicApplicationPage: React.FC<{
             },
             attachments,
             medical_has_conditions:
-              track === 'media'
-                ? Boolean(sanitizedAnswers.media_medical_concerns?.trim()) &&
-                  !isNAValue(sanitizedAnswers.media_medical_concerns)
-                : track === 'security'
-                  ? secAllergiesYes
-                  : medHas,
+              track === 'volunteers'
+                ? volMedHasConditions
+                : track === 'media'
+                  ? Boolean(sanitizedAnswers.media_medical_concerns?.trim()) &&
+                    !isNAValue(sanitizedAnswers.media_medical_concerns)
+                  : track === 'security'
+                    ? secAllergiesYes
+                    : medHas,
             medical_details:
-              track === 'media'
-                ? !isNAValue(sanitizedAnswers.media_medical_concerns)
-                  ? sanitizedAnswers.media_medical_concerns?.trim() || ''
-                  : ''
-                : track === 'security'
-                  ? secAllergiesDetail
-                  : medDetails.trim(),
+              track === 'volunteers'
+                ? volMedRaw
+                : track === 'media'
+                  ? !isNAValue(sanitizedAnswers.media_medical_concerns)
+                    ? sanitizedAnswers.media_medical_concerns?.trim() || ''
+                    : ''
+                  : track === 'security'
+                    ? secAllergiesDetail
+                    : medDetails.trim(),
             privacy_policy_accepted: privacyAccepted,
             terms_accepted: termsAccepted,
             website: honeypot,
@@ -675,13 +778,30 @@ export const PublicApplicationPage: React.FC<{
       if (details?.errors) {
         setFieldErrors(details.errors);
         setErrorMsg(Object.values(details.errors).join(' '));
+        const profileKeys = new Set([
+          'applicant_name',
+          'email',
+          'gender',
+          'birth_date',
+          'grade_or_year',
+          'institution',
+          'phone',
+          'emergency_phone',
+          'emergency_contact_relationship',
+          'experience',
+        ]);
+        if (Object.keys(details.errors).some((k) => profileKeys.has(k))) {
+          setStage(1);
+        }
+        scrollToFirstError(details.errors);
       } else {
         setErrorMsg(
           err instanceof Error ? err.message : 'Submission failed.'
         );
+        scrollWorkspaceIntoView();
       }
-      scrollWorkspaceIntoView();
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -765,9 +885,12 @@ export const PublicApplicationPage: React.FC<{
       detailFieldId !== null && parseYesNo(val) === 'Yes';
 
     return (
-      <div key={q.id} className="py-6 first:pt-2 last:pb-2">
+      <div key={q.id} id={`field-${q.id}`} className="py-6 first:pt-2 last:pb-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <label className="block font-sans text-sm font-medium leading-snug text-[#E8E1D2]">
+          <label
+            htmlFor={q.kind === 'yes_no' ? undefined : `q-${q.id}`}
+            className="block font-sans text-sm font-medium leading-snug text-[#E8E1D2]"
+          >
             <span className="mr-2 font-mono text-xs tabular-nums text-[#D5BD8B]">
               {track === 'security' ? `${qNum}.` : `${String(qNum).padStart(2, '0')}.`}
             </span>
@@ -850,6 +973,7 @@ export const PublicApplicationPage: React.FC<{
         ) : (
           <>
             <textarea
+              id={`q-${q.id}`}
               rows={track === 'security' ? 5 : q.minWords >= 40 ? 4 : 3}
               required
               aria-required="true"
@@ -1702,8 +1826,8 @@ export const PublicApplicationPage: React.FC<{
                         </div>
                       </div>
 
-                      {/* Confidential Medical Disclosure for Volunteers & Press */}
-                      {track !== 'media' && track !== 'security' && (
+                      {/* Confidential Medical Disclosure for Press (Volunteers uses Q14) */}
+                      {track === 'press' && (
                         <div className="border-t border-[#B89A62]/20 pt-6">
                           <div className="flex items-center gap-2 text-[#83B5ED]">
                             <ShieldCheck className="h-4 w-4 shrink-0" />

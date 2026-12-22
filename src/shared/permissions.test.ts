@@ -592,7 +592,7 @@ test('Redesigned intake forms: Media Q11-Q18 rules, Volunteers Q11-Q13 isolation
   const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
 
   assert.equal(MEDIA_QUESTIONS.length, 8);
-  assert.equal(VOLUNTEER_QUESTIONS.length, 3);
+  assert.equal(VOLUNTEER_QUESTIONS.length, 4);
   assert.ok(PRESS_QUESTIONS.every((q) => !q.id.startsWith('media_') && !q.id.startsWith('volunteer_')));
 
   const baseGeneral = {
@@ -648,14 +648,15 @@ test('Redesigned intake forms: Media Q11-Q18 rules, Volunteers Q11-Q13 isolation
   });
   assert.equal(validMedia.valid, true);
 
-  // Volunteers requires ONLY its 3 questions
+  // Volunteers requires ONLY its 4 questions (Q11-Q14)
   const validVolunteers = validateTeamIntakePayload({
     ...baseGeneral,
     track: 'volunteers',
     answers: {
-      volunteer_why_lismun: 'I want to support smooth delegate floor operations.',
-      volunteer_conflict_disrespect: 'Listen calmly, remain neutral, and escalate to supervisor.',
-      volunteer_medical_emergency: 'Clear the area and immediately notify the medical team and supervisor.',
+      volunteer_qualifications: 'Organized, empathetic, and reliable.',
+      volunteer_pressure_handling: 'I prioritize calmly and keep a steady tone.',
+      volunteer_active_argument: 'Separate calmly, listen neutrally, and escalate to supervisor.',
+      volunteer_medical_info: 'None',
     },
   });
   assert.equal(validVolunteers.valid, true);
@@ -766,9 +767,10 @@ test('Organizing team applications enforce 14–25 age bounds across all 4 track
     {
       track: 'volunteers' as const,
       answers: {
-        volunteer_why_lismun: 'Support delegate logistics.',
-        volunteer_conflict_disrespect: 'Remain calm and escalate.',
-        volunteer_medical_emergency: 'Notify medical response immediately.',
+        volunteer_qualifications: 'Organized and dependable.',
+        volunteer_pressure_handling: 'Stay calm and prioritize.',
+        volunteer_active_argument: 'De-escalate neutrally and escalate to supervisor.',
+        volunteer_medical_info: 'None',
       },
     },
     {

@@ -71,7 +71,7 @@ export const SupportingInfoStage: React.FC<SupportingInfoStageProps> = ({
 
   const isUploading = activeUploads.length > 0;
   const showPortfolio = track === 'press' || track === 'media';
-  const showMedicalSection = track !== 'media' && track !== 'security';
+  const showMedicalSection = track === 'press';
 
   return (
     <div className="space-y-6">

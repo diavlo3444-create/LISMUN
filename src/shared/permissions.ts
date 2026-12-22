@@ -584,7 +584,8 @@ export function redactApplicationForHead(
   app: ConferenceApplication,
   options: { includeMedical?: boolean } = {}
 ): ConferenceApplication {
-  const includeMedical = Boolean(options.includeMedical);
+  const includeMedical =
+    Boolean(options.includeMedical) && app.application_type !== 'volunteers';
   if (includeMedical) {
     return {
       ...app,
@@ -601,8 +602,12 @@ export function redactApplicationForHead(
     ...rest
   } = app;
   let safeAnswers = rest.answers;
-  if (safeAnswers && typeof safeAnswers === 'object' && 'media_medical_concerns' in safeAnswers) {
-    const { media_medical_concerns: _mediaMed, ...otherAnswers } = safeAnswers;
+  if (safeAnswers && typeof safeAnswers === 'object') {
+    const {
+      media_medical_concerns: _mediaMed,
+      volunteer_medical_info: _volMed,
+      ...otherAnswers
+    } = safeAnswers;
     safeAnswers = otherAnswers;
   }
   return {

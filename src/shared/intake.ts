@@ -174,34 +174,42 @@ export const MEDIA_QUESTIONS: readonly IntakeQuestion[] = [
 
 export const VOLUNTEER_QUESTIONS: readonly IntakeQuestion[] = [
   {
-    id: 'volunteer_why_lismun',
+    id: 'volunteer_qualifications',
     number: 11,
-    label: 'Why do you want to join LIS MUN?',
+    label:
+      'What qualifications do you believe a good volunteer has, and how do you embody them?',
     minWords: 1,
     kind: 'textarea',
-    placeholder:
-      'Share what motivates you to serve as a conference volunteer and support delegates throughout LIS MUN...',
+    placeholder: 'Type your answer...',
   },
   {
-    id: 'volunteer_conflict_disrespect',
+    id: 'volunteer_pressure_handling',
     number: 12,
     label:
-      'If a delegate comes to you complaining that another delegate disrespected them, what would you do?',
+      'MUNs can be pressuring. As volunteers, you must remain calm and contained under pressure. How would you deal with that?',
     minWords: 1,
     kind: 'textarea',
-    hint: 'Explain how you listen calmly, uphold professionalism, avoid taking sides, and escalate serious matters to your supervisor.',
-    placeholder:
-      'Outline your step-by-step response to de-escalate the concern and notify the appropriate supervisor...',
+    placeholder: 'Type your answer...',
   },
   {
-    id: 'volunteer_medical_emergency',
+    id: 'volunteer_active_argument',
     number: 13,
-    label: 'What would you do in the case of a medical emergency?',
+    label:
+      'If a chair, delegate, or a fellow volunteer is engaging in an active argument, how would you act?',
     minWords: 1,
     kind: 'textarea',
-    hint: 'Explain how you keep the area calm and immediately notify the designated medical team or conference supervisors.',
-    placeholder:
-      'Describe your immediate emergency steps, communication with supervisors/medical staff, and crowd control...',
+    placeholder: 'Type your answer...',
+  },
+  {
+    id: 'volunteer_medical_info',
+    number: 14,
+    label:
+      'Do you have any medical excuse(s), medication(s), or allergy(s) we should be aware of?',
+    minWords: 1,
+    kind: 'textarea',
+    allowNA: true,
+    confidentialMedical: true,
+    placeholder: 'If none, write None',
   },
 ] as const;
 
@@ -277,6 +285,10 @@ const LEGACY_AND_CURRENT_LABELS: Record<string, string> = {
   media_turnaround: 'Same-Day Rapid Turnaround',
   media_editorial: 'Press & Journalistic Accuracy',
   media_availability: 'Full-Conference Coverage Readiness',
+  volunteer_why_lismun: 'Why do you want to join LIS MUN?',
+  volunteer_conflict_disrespect:
+    'If a delegate comes to you complaining that another delegate disrespected them, what would you do?',
+  volunteer_medical_emergency: 'What would you do in the case of a medical emergency?',
   volunteer_skills: 'Special Skills & Strengths',
   volunteer_conflict: 'Teamwork Conflict Resolution',
   volunteer_emergency: 'Emergency Reaction',
@@ -627,8 +639,9 @@ export function validateTeamIntakePayload(
     }
   } else if (payload.track === 'volunteers') {
     for (const q of VOLUNTEER_QUESTIONS) {
-      if (wordCount(answers[q.id]) < q.minWords) {
-        errors[q.id] = `${q.label} response is required.`;
+      const raw = String(answers[q.id] ?? '').trim();
+      if (!raw || wordCount(raw) < q.minWords) {
+        errors[q.id] = `Please answer Question ${q.number ?? ''}: ${q.label}`;
       }
     }
   } else if (payload.track === 'media') {
@@ -772,8 +785,20 @@ export function formatApplicationAnswersForReview(
 
   for (const [key, val] of Object.entries(raw)) {
     if (seen.has(key)) continue;
-    if (key === 'media_medical_concerns' && !includeMedical) continue;
-    if (key === 'intake_version' || key === 'country_code' || key === 'emergency_country_code') continue;
+    if (
+      (key === 'media_medical_concerns' || key === 'volunteer_medical_info') &&
+      !includeMedical
+    ) {
+      continue;
+    }
+    if (
+      key === 'intake_version' ||
+      key === 'country_code' ||
+      key === 'emergency_country_code' ||
+      key === 'volunteer_questions_version'
+    ) {
+      continue;
+    }
     if (val === undefined || val === null || String(val).trim() === '') continue;
 
     let answerText = String(val).trim();
@@ -806,6 +831,20 @@ export function formatApplicationAnswersForReview(
   return result;
 }
 
+export function isNewVolunteerApplication(
+  app: Pick<ConferenceApplication, 'application_type' | 'answers'>
+): boolean {
+  if (app.application_type !== 'volunteers') return false;
+  const answers =
+    app.answers && typeof app.answers === 'object' ? app.answers : {};
+  return (
+    String(answers.volunteer_questions_version ?? '') === '2' ||
+    'volunteer_qualifications' in answers ||
+    'volunteer_pressure_handling' in answers ||
+    'volunteer_active_argument' in answers
+  );
+}
+
 export function formatMedicalDisclosureSummary(
   app: Pick<ConferenceApplication, 'medical_has_conditions' | 'medical_details' | 'answers'>
 ): { hasConditions: boolean; details: string; displayText: string } {
@@ -818,13 +857,16 @@ export function formatMedicalDisclosureSummary(
       : '';
   const fallbackMediaDetails = rawMediaMed && !isNAValue(rawMediaMed) ? rawMediaMed : '';
   const details = rawDetails || fallbackMediaDetails;
-  const hasConditions = Boolean(app.medical_has_conditions) || Boolean(details);
+  const detailsMeansNone =
+    Boolean(details) && (isNAValue(details) || details.toLowerCase() === 'no');
+  const hasConditions =
+    Boolean(app.medical_has_conditions) || (Boolean(details) && !detailsMeansNone);
 
   if (!hasConditions) {
     return {
       hasConditions: false,
-      details: '',
-      displayText: 'Not provided',
+      details: detailsMeansNone ? details : '',
+      displayText: detailsMeansNone ? details : 'Not provided',
     };
   }
   return {
@@ -833,4 +875,3 @@ export function formatMedicalDisclosureSummary(
     displayText: details ? `Yes — ${details}` : 'Yes — Details not provided',
   };
 }
-

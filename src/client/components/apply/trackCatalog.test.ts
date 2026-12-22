@@ -77,7 +77,7 @@ test('TEAM_EXPERIENCES keeps all 4 organizing tracks distinct with exact questio
     ['media', 'volunteers', 'press', 'security']
   );
   assert.equal(getTrackQuestions('media').length, 8);
-  assert.equal(getTrackQuestions('volunteers').length, 3);
+  assert.equal(getTrackQuestions('volunteers').length, 4);
   assert.equal(getTrackQuestions('press').length, 4);
   assert.equal(getTrackQuestions('security').length, 3);
 
@@ -172,7 +172,10 @@ test('Draft storage strips confidential medical fields and preserves per-track a
       press: {
         press_why_join: 'Interested in live newsroom dispatches.',
       },
-      volunteers: {},
+      volunteers: {
+        volunteer_qualifications: 'Organized and calm.',
+        volunteer_medical_info: 'Carries EpiPen for nut allergy',
+      },
       security: {
         security_allergies_details: 'Asthma inhaler',
       },
@@ -182,6 +185,8 @@ test('Draft storage strips confidential medical fields and preserves per-track a
 
   // Medical fields must never be written into localStorage draft JSON
   assert.equal(sanitized.answersByTrack.media.media_medical_concerns, undefined);
+  assert.equal(sanitized.answersByTrack.volunteers.volunteer_medical_info, undefined);
+  assert.equal(sanitized.answersByTrack.volunteers.volunteer_qualifications, 'Organized and calm.');
   assert.equal(sanitized.answersByTrack.security.security_allergies_details, undefined);
   assert.equal(sanitized.answersByTrack.media.media_equipment, 'Canon EOS R6');
   assert.equal(
@@ -215,4 +220,43 @@ test('Legacy v2 drafts migrate gracefully into Step 1 or Step 2', () => {
   assert.equal(parsed.track, 'volunteers');
   assert.equal(parsed.step, 2);
   assert.equal(parsed.answersByTrack.volunteers.volunteer_why_lismun, 'Excited to serve delegates');
+  assert.equal(parsed.answersByTrack.volunteers.volunteer_qualifications, undefined);
+  assert.equal(parsed.answersByTrack.volunteers.volunteer_pressure_handling, undefined);
+  assert.equal(parsed.answersByTrack.volunteers.volunteer_active_argument, undefined);
+  assert.equal(parsed.answersByTrack.volunteers.volunteer_medical_info, undefined);
+});
+
+test('Volunteer Step 2 validation rejects empty and whitespace-only answers across all 4 questions', () => {
+  const emptyErrs = validateStep2Questions('volunteers', {});
+  assert.ok(emptyErrs.volunteer_qualifications);
+  assert.ok(emptyErrs.volunteer_pressure_handling);
+  assert.ok(emptyErrs.volunteer_active_argument);
+  assert.ok(emptyErrs.volunteer_medical_info);
+
+  const spaceErrs = validateStep2Questions('volunteers', {
+    volunteer_qualifications: '   \t\n ',
+    volunteer_pressure_handling: '   ',
+    volunteer_active_argument: '\n',
+    volunteer_medical_info: '  ',
+  });
+  assert.ok(spaceErrs.volunteer_qualifications);
+  assert.ok(spaceErrs.volunteer_pressure_handling);
+  assert.ok(spaceErrs.volunteer_active_argument);
+  assert.ok(spaceErrs.volunteer_medical_info);
+
+  const valid = validateStep2Questions('volunteers', {
+    volunteer_qualifications: 'Dependable, calm, and proactive.',
+    volunteer_pressure_handling: 'Stay composed, breathe, and prioritize tasks.',
+    volunteer_active_argument: 'De-escalate neutrally and notify my supervisor.',
+    volunteer_medical_info: 'None',
+  });
+  assert.deepEqual(valid, {});
+  assert.deepEqual(
+    countCompletedQuestions('volunteers', {
+      volunteer_qualifications: 'Dependable',
+      volunteer_pressure_handling: 'Calm',
+      volunteer_active_argument: 'De-escalate',
+    }),
+    { done: 3, total: 4 }
+  );
 });

@@ -407,7 +407,7 @@ export const ApplicationReviewStage: React.FC<ApplicationReviewStageProps> = ({
             </div>
           )}
 
-          {track !== 'media' && track !== 'security' && (
+          {track === 'press' && (
             <div>
               <dt className="text-[#E8E1D2]/55">
                 Confidential Medical Disclosure

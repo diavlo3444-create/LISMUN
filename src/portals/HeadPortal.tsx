@@ -321,7 +321,7 @@ export const HeadPortal: React.FC = () => {
                     </div>
                   </div>
 
-                  {canViewMedical && (() => {
+                  {canViewMedical && a.application_type !== 'volunteers' && (() => {
                     const medical = formatMedicalDisclosureSummary(a);
                     return (
                       <div className="border border-[#DC2626]/45 bg-[#16080D]/80 p-3.5 text-xs">
@@ -353,7 +353,9 @@ export const HeadPortal: React.FC = () => {
                   )}
 
                   {(() => {
-                    const formatted = formatApplicationAnswersForReview(a, { includeMedical: canViewMedical });
+                    const formatted = formatApplicationAnswersForReview(a, {
+                      includeMedical: canViewMedical && a.application_type !== 'volunteers',
+                    });
                     if (formatted.length === 0) return null;
                     return (
                       <div className="space-y-2.5 border border-[#263D59]/50 bg-[#030914]/80 p-3.5 text-xs">

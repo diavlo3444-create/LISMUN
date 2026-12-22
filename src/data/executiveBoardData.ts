@@ -240,7 +240,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   ),
 
   // =========================================================================
-  // MARKETING (8 Members — C8 Bishop, B8 Knight, A7 & B7 Pawns)
+  // MARKETING (7 Members — C8 Bishop, B8 Knight, A7 & B7 Pawns)
   // =========================================================================
   entry(
     'mkt-head-jayda',
@@ -261,15 +261,6 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'C8'
   ),
   entry(
-    'mkt-co-areej',
-    'Areej Mostafa',
-    'Co head',
-    'MARKETING',
-    ['MARKETING'],
-    'Department Co-Head',
-    'B8'
-  ),
-  entry(
     'mkt-co-sa3ied',
     'sa3ied',
     'Co head',
@@ -279,17 +270,17 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
     'B8'
   ),
   entry(
-    'mkt-co-jawaher',
-    'jawaher fateh',
-    'Co head',
-    'MARKETING',
-    ['MARKETING'],
-    'Department Co-Head',
-    'B8'
-  ),
-  entry(
     'mkt-mem-jana',
     'jana samer',
+    'Member',
+    'MARKETING',
+    ['MARKETING'],
+    'Department Member',
+    'A7'
+  ),
+  entry(
+    'mkt-mem-younis',
+    'younis',
     'Member',
     'MARKETING',
     ['MARKETING'],
@@ -356,11 +347,20 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   ),
 
   // =========================================================================
-  // HR (3 Members — C1 Bishop, B1 Knight; Jana moved to Volunteers)
+  // HR (4 Members — C1 Bishop, B1 Knight; Jana moved to Volunteers)
   // =========================================================================
   entry(
     'hr-head-ahmed',
     'Ahmed Jamiel',
+    'Head',
+    'HR',
+    ['HR'],
+    'Department Head',
+    'C1'
+  ),
+  entry(
+    'hr-head-lana',
+    'lana ahmed',
     'Head',
     'HR',
     ['HR'],
@@ -387,7 +387,7 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   ),
 
   // =========================================================================
-  // LOGISTICS (4 Members — F1 Bishop, G1 Knight)
+  // LOGISTICS (3 Members — F1 Bishop, G1 Knight)
   // =========================================================================
   entry(
     'log-head-ahmed',
@@ -410,15 +410,6 @@ export const EXECUTIVE_BOARD_MEMBERS: readonly ExecutiveBoardMember[] = [
   entry(
     'log-co-elias',
     'Elias Niazy',
-    'Co-Head',
-    'LOGISTICS',
-    ['LOGISTICS'],
-    'Department Co-Head',
-    'G1'
-  ),
-  entry(
-    'log-co-muaz',
-    'muaz al amir',
     'Co-Head',
     'LOGISTICS',
     ['LOGISTICS'],

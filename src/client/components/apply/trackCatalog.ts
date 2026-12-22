@@ -239,6 +239,7 @@ function sanitizeTrackAnswersForStorage(
     // Confidential medical details remain strictly in memory for privacy
     if (
       key === 'media_medical_concerns' ||
+      key === 'volunteer_medical_info' ||
       key === 'security_allergies_details'
     ) {
       continue;

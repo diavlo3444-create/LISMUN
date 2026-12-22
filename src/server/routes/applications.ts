@@ -76,9 +76,33 @@ applicationsRouter.get('/', async (req: AuthenticatedRequest, res, next) => {
       (isGlobalAdmin && hasPermission(actor, 'applications.view_confidential', req.departments)) ||
       canViewHeadMedical;
 
-    const rowsRes = await pool.query<ConferenceApplication>(
-      includeMedical
-        ? `SELECT a.*, m.medical_has_conditions, m.medical_details,
+    const rowsRes = includeMedical
+      ? await withTransaction(async (client) => {
+          await client.query(`SELECT set_config('app.actor_role', $1, true)`, [actor.role]);
+          await client.query(
+            `SELECT set_config('app.allow_scoped_medical', $1, true)`,
+            [canViewHeadMedical ? 'true' : 'false']
+          );
+          return client.query<ConferenceApplication>(
+            `SELECT a.*, m.medical_has_conditions, m.medical_details,
+                    (
+                      EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = lower(a.email))
+                      OR EXISTS (
+                        SELECT 1 FROM hr_signup_invites hi
+                        WHERE hi.application_id = a.id AND hi.claimed_at IS NOT NULL
+                      )
+                    ) AS has_registered_account,
+                    COALESCE(
+                      (SELECT hi.claimed_at FROM hr_signup_invites hi WHERE hi.application_id = a.id AND hi.claimed_at IS NOT NULL LIMIT 1),
+                      (SELECT u.created_at FROM users u WHERE lower(u.email) = lower(a.email) LIMIT 1)
+                    ) AS registered_at
+             FROM applications a
+             LEFT JOIN application_medical m ON m.application_id = a.id
+             ORDER BY a.created_at DESC`
+          );
+        })
+      : await pool.query<ConferenceApplication>(
+          `SELECT a.*,
                   (
                     EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = lower(a.email))
                     OR EXISTS (
@@ -91,23 +115,8 @@ applicationsRouter.get('/', async (req: AuthenticatedRequest, res, next) => {
                     (SELECT u.created_at FROM users u WHERE lower(u.email) = lower(a.email) LIMIT 1)
                   ) AS registered_at
            FROM applications a
-           LEFT JOIN application_medical m ON m.application_id = a.id
            ORDER BY a.created_at DESC`
-        : `SELECT a.*,
-                  (
-                    EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = lower(a.email))
-                    OR EXISTS (
-                      SELECT 1 FROM hr_signup_invites hi
-                      WHERE hi.application_id = a.id AND hi.claimed_at IS NOT NULL
-                    )
-                  ) AS has_registered_account,
-                  COALESCE(
-                    (SELECT hi.claimed_at FROM hr_signup_invites hi WHERE hi.application_id = a.id AND hi.claimed_at IS NOT NULL LIMIT 1),
-                    (SELECT u.created_at FROM users u WHERE lower(u.email) = lower(a.email) LIMIT 1)
-                  ) AS registered_at
-           FROM applications a
-           ORDER BY a.created_at DESC`
-    );
+        );
 
     const stripAllMedical = (row: ConferenceApplication): ConferenceApplication => {
       const {
@@ -118,11 +127,16 @@ applicationsRouter.get('/', async (req: AuthenticatedRequest, res, next) => {
       if (
         !rest.answers ||
         typeof rest.answers !== 'object' ||
-        !('media_medical_concerns' in rest.answers)
+        (!('media_medical_concerns' in rest.answers) &&
+          !('volunteer_medical_info' in rest.answers))
       ) {
         return rest;
       }
-      const { media_medical_concerns: _m, ...safeAnswers } = rest.answers;
+      const {
+        media_medical_concerns: _m,
+        volunteer_medical_info: _v,
+        ...safeAnswers
+      } = rest.answers;
       return { ...rest, answers: safeAnswers };
     };
 
@@ -266,6 +280,7 @@ applicationsRouter.post('/:id/recommend', async (req: AuthenticatedRequest, res,
       );
 
       const includeHeadMedical =
+        existing.application_type !== 'volunteers' &&
         !isHrActor(actor, req.departments) &&
         hasPermission(actor, 'applications.view_confidential', req.departments);
       return redactApplicationForHead(appRes.rows[0], { includeMedical: includeHeadMedical });

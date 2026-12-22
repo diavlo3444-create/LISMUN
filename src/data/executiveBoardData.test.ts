@@ -135,8 +135,8 @@ test('Every occupied board square resolves cleanly and contains ONLY members fro
   }
 });
 
-test('All 47 unique Executive Board individuals appear exactly once on valid starting squares', () => {
-  assert.equal(EXECUTIVE_BOARD_MEMBERS.length, 47);
+test('All 46 unique Executive Board individuals appear exactly once on valid starting squares', () => {
+  assert.equal(EXECUTIVE_BOARD_MEMBERS.length, 46);
 
   const ids = new Set<string>();
   const normalizedNames = new Set<string>();
@@ -164,7 +164,7 @@ test('All 47 unique Executive Board individuals appear exactly once on valid sta
   }
 });
 
-test('Piece hierarchy, legend counts (32 pieces / 47 members), and IT Co-Heads as Rooks hold', () => {
+test('Piece hierarchy, legend counts (32 pieces / 46 members), and IT Co-Heads as Rooks hold', () => {
   const memberCounts = getHierarchyCounts();
   const totalFromMemberCounts =
     memberCounts.king +
@@ -173,13 +173,13 @@ test('Piece hierarchy, legend counts (32 pieces / 47 members), and IT Co-Heads a
     memberCounts.bishop +
     memberCounts.knight +
     memberCounts.pawn;
-  assert.equal(totalFromMemberCounts, 47);
+  assert.equal(totalFromMemberCounts, 46);
 
   const legendPhysicalTotal = CHESS_PIECE_LEGEND.reduce((acc, item) => acc + item.count, 0);
   assert.equal(legendPhysicalTotal, 32);
 
   const legendMemberTotal = CHESS_PIECE_LEGEND.reduce((acc, item) => acc + item.memberCount, 0);
-  assert.equal(legendMemberTotal, 47);
+  assert.equal(legendMemberTotal, 46);
 
   // Kings are SG on E8 & E1
   const kings = EXECUTIVE_BOARD_MEMBERS.filter((m) => m.pieceType === 'king');
@@ -213,13 +213,14 @@ test('Piece hierarchy, legend counts (32 pieces / 47 members), and IT Co-Heads a
   // Shared pieces return every assigned member
   assert.equal(getMembersBySquareNotation('A8').length, 1); // najla rami
   assert.equal(getMembersBySquareNotation('A1').length, 1); // marwan nasr
-  assert.equal(getMembersBySquareNotation('B8').length, 3); // Areej, sa3ied, jawaher
+  assert.equal(getMembersBySquareNotation('B8').length, 1); // sa3ied
+  assert.equal(getMembersBySquareNotation('A7').length, 2); // jana samer, younis
   assert.equal(getMembersBySquareNotation('C8').length, 2); // Jayda Yasser Gad, Hazem Al Eraki
   assert.equal(getMembersBySquareNotation('F8').length, 2); // saud alanazi, Mira Yassin
   assert.equal(getMembersBySquareNotation('B1').length, 2); // aya nezar, layan ahmed
-  assert.equal(getMembersBySquareNotation('C1').length, 1); // Ahmed Jamiel
+  assert.equal(getMembersBySquareNotation('C1').length, 2); // Ahmed Jamiel, lana ahmed
   assert.equal(getMembersBySquareNotation('F1').length, 2); // ahmed al amir, Omar
-  assert.equal(getMembersBySquareNotation('G1').length, 2); // Elias Niazy, muaz al amir
+  assert.equal(getMembersBySquareNotation('G1').length, 1); // Elias Niazy
   assert.equal(getMembersBySquareNotation('C7').length, 3); // zeina, ward ajaj, lily
   assert.equal(getMembersBySquareNotation('D7').length, 1); // middo wazzi
   assert.equal(getMembersBySquareNotation('E7').length, 1); // Nora Almolify
@@ -230,9 +231,9 @@ test('Piece hierarchy, legend counts (32 pieces / 47 members), and IT Co-Heads a
   assert.equal(getMembersBySquareNotation('G2').length, 3); // maria hamadeh, Ziad Alhllak, Layan Abdeen
   assert.equal(getMembersBySquareNotation('H2').length, 2); // Eyad Haytham, loor al masri
 
-  // Verify Logistics has 4 members and NO Zeina
+  // Verify Logistics has 3 members and NO Zeina
   const logistics = getMembersByDepartment('LOGISTICS');
-  assert.equal(logistics.length, 4);
+  assert.equal(logistics.length, 3);
   assert.ok(!logistics.some((m) => m.fullName.toLowerCase() === 'zeina'));
 
   // Verify Loor is NOT in Ceremonies
@@ -296,9 +297,16 @@ test('Updated positions, removed members absence, and zero sensitive data exposu
   assert.equal(byName('Layan Abdeen')?.department, 'DCC');
   assert.equal(byName('Layan Abdeen')?.officialPosition, 'Co head');
 
+  assert.equal(byName('younis')?.department, 'MARKETING');
+  assert.equal(byName('younis')?.officialPosition, 'Member');
+  assert.equal(byName('lana ahmed')?.department, 'HR');
+  assert.equal(byName('lana ahmed')?.officialPosition, 'Head');
+
   // Removed former officeholders are no longer listed
   assert.equal(byName('Maria aljaber'), undefined);
-  assert.equal(byName('lana ahmed'), undefined);
+  assert.equal(byName('Areej Mostafa'), undefined);
+  assert.equal(byName('jawaher fateh'), undefined);
+  assert.equal(byName('muaz al amir'), undefined);
   assert.equal(byName('Mila farhat'), undefined);
   assert.equal(byName('pearla'), undefined);
 

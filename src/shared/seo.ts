@@ -527,10 +527,10 @@ export function injectRouteSeoIntoHtml(
   );
 
   const fallbackMarkup = buildStaticRouteFallbackHtml(seo.pathname);
-  if (output.includes('<div id="root"></div>')) {
+  if (fallbackMarkup && output.includes('<div id="root"></div>')) {
     output = output.replace(
       '<div id="root"></div>',
-      `<div id="root">${fallbackMarkup}</div>`
+      `<div id="root"></div>\n    <noscript>${fallbackMarkup}</noscript>`
     );
   }
 

@@ -450,22 +450,47 @@ publicRouter.post('/applications/team', requireDbMiddleware, async (req, res, ne
       submittedAnswers.intake_version = req.body.intake_version;
     }
 
+    const rawVolMed =
+      track === 'volunteers'
+        ? String(submittedAnswers.volunteer_medical_info ?? req.body.medical_details ?? '').trim()
+        : '';
+    if (track === 'volunteers') {
+      submittedAnswers.volunteer_qualifications = String(
+        submittedAnswers.volunteer_qualifications ?? ''
+      ).trim();
+      submittedAnswers.volunteer_pressure_handling = String(
+        submittedAnswers.volunteer_pressure_handling ?? ''
+      ).trim();
+      submittedAnswers.volunteer_active_argument = String(
+        submittedAnswers.volunteer_active_argument ?? ''
+      ).trim();
+      submittedAnswers.volunteer_questions_version = '2';
+      // Q14 is sensitive medical data: store ONLY in application_medical, never in applications.answers
+      delete submittedAnswers.volunteer_medical_info;
+    }
+
     const rawMediaMed = String(submittedAnswers.media_medical_concerns ?? '').trim();
     const secAllergiesYes =
       track === 'security' && parseYesNo(submittedAnswers.security_allergies_has) === 'Yes';
     const rawSecAllergies = secAllergiesYes
       ? String(submittedAnswers.security_allergies_details ?? '').trim()
       : '';
+    const volMedMeansNone =
+      !rawVolMed || isNAValue(rawVolMed) || rawVolMed.toLowerCase() === 'no';
     const hasMedConditions =
-      Boolean(req.body.medical_has_conditions) ||
-      (track === 'media' && Boolean(rawMediaMed) && !isNAValue(rawMediaMed)) ||
-      secAllergiesYes;
+      track === 'volunteers'
+        ? !volMedMeansNone
+        : Boolean(req.body.medical_has_conditions) ||
+          (track === 'media' && Boolean(rawMediaMed) && !isNAValue(rawMediaMed)) ||
+          secAllergiesYes;
     const medDetailsText =
-      String(req.body.medical_details ?? '').trim() ||
-      (track === 'media' && Boolean(rawMediaMed) && !isNAValue(rawMediaMed)
-        ? rawMediaMed
-        : '') ||
-      rawSecAllergies;
+      track === 'volunteers'
+        ? rawVolMed
+        : String(req.body.medical_details ?? '').trim() ||
+          (track === 'media' && Boolean(rawMediaMed) && !isNAValue(rawMediaMed)
+            ? rawMediaMed
+            : '') ||
+          rawSecAllergies;
 
     const inserted = await withTransaction(async (client) => {
       const dup = await client.query<{ id: string }>(
@@ -513,10 +538,11 @@ publicRouter.post('/applications/team', requireDbMiddleware, async (req, res, ne
       );
 
       const appId = appRes.rows[0].id;
+      await client.query(`SELECT set_config('app.allow_medical_insert', 'true', true)`);
       await client.query(
         `INSERT INTO application_medical (application_id, medical_has_conditions, medical_details)
          VALUES ($1, $2, $3)`,
-        [appId, hasMedConditions, hasMedConditions ? medDetailsText : '']
+        [appId, hasMedConditions, track === 'volunteers' ? medDetailsText : hasMedConditions ? medDetailsText : '']
       );
 
       return { duplicate: false as const, application: appRes.rows[0] };

@@ -2338,6 +2338,326 @@ test('Gmail decision emails endpoint (/api/emails/decision-batches) & Delegate H
   }
 });
 
+test('Volunteers Q11-Q14 intake isolates Q14 in application_medical, enforces trimmed validation, supports legacy apps, and restricts medical reads to admins', async () => {
+  const { setPoolForTests } = await import('./db/pool.ts');
+  const { resetMigrationCacheForTests } = await import('./db/migrate.ts');
+  const { default: vercelHandler } = await import('../../api/index.ts');
+  const { hashOpaqueToken } = await import('./services/crypto.ts');
+  const {
+    formatMedicalDisclosureSummary,
+    isNewVolunteerApplication,
+  } = await import('../shared/intake.ts');
 
+  // Verify migration 007 contains additive RLS policies
+  const rlsSql = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/server/db/migrations/007_volunteer_medical_rls.sql'),
+    'utf8'
+  );
+  assert.equal(rlsSql.includes('ENABLE ROW LEVEL SECURITY'), true);
+  assert.equal(rlsSql.includes("lower(a.application_type) <> 'volunteers'"), true);
 
+  const tokens = {
+    admin: 'tok-vol-admin',
+    volHead: 'tok-vol-head',
+    hrHead: 'tok-vol-hr',
+  };
+  const profiles = new Map<string, Record<string, unknown>>([
+    [
+      'u-admin',
+      { user_id: 'u-admin', email: 'admin@lismun.org', full_name: 'Admin', role: 'admin', department_slug: null, gender: null, division: null, title: 'Admin', is_active: true, must_change_password: false, eb_rank: 'none', permissions: {}, eb_permissions: {} },
+    ],
+    [
+      'u-vol-head',
+      { user_id: 'u-vol-head', email: 'volhead@lismun.org', full_name: 'Vol Head', role: 'department_head', department_slug: 'volunteers', gender: 'female', division: 'girls', title: 'Volunteers Head', is_active: true, must_change_password: false, eb_rank: 'head', permissions: {}, eb_permissions: {} },
+    ],
+    [
+      'u-hr-head',
+      { user_id: 'u-hr-head', email: 'hrhead@lismun.org', full_name: 'HR Head', role: 'department_head', department_slug: 'hr', gender: null, division: null, title: 'HR Head', is_active: true, must_change_password: false, eb_rank: 'head', permissions: {}, eb_permissions: {} },
+    ],
+  ]);
+  const sessions = new Map<string, string>([
+    [hashOpaqueToken(tokens.admin), 'u-admin'],
+    [hashOpaqueToken(tokens.volHead), 'u-vol-head'],
+    [hashOpaqueToken(tokens.hrHead), 'u-hr-head'],
+  ]);
 
+  const appsDb: Array<Record<string, unknown>> = [
+    {
+      id: 'app-vol-legacy',
+      application_code: 'LM-OLDVOL',
+      application_type: 'volunteers',
+      department_id: 'd-vol',
+      department_slug: 'volunteers',
+      applicant_name: 'Legacy Volunteer',
+      email: 'legacy@example.com',
+      gender: 'female',
+      status: 'pending',
+      answers: {
+        volunteer_why_lismun: 'Old reason answer',
+        volunteer_conflict_disrespect: 'Old conflict answer',
+        volunteer_medical_emergency: 'Old emergency answer',
+      },
+      medical_has_conditions: false,
+      medical_details: '',
+      created_at: new Date().toISOString(),
+    },
+  ];
+  const medicalInserts: Array<{ application_id: string; has: boolean; details: string }> = [];
+  let setConfigCalls = 0;
+
+  const mockPool = {
+    async query(sql: string, params: unknown[] = []) {
+      const q = sql.replace(/\s+/g, ' ').trim();
+      if (q.startsWith('BEGIN') || q.startsWith('COMMIT') || q.startsWith('ROLLBACK')) {
+        return { rows: [] };
+      }
+      if (q.startsWith('SELECT set_config(')) {
+        setConfigCalls += 1;
+        return { rows: [] };
+      }
+      if (q.startsWith('SELECT user_id FROM sessions')) {
+        const uid = sessions.get(String(params[0]));
+        return { rows: uid ? [{ user_id: uid }] : [] };
+      }
+      if (q.includes('FROM profiles p JOIN users u ON u.id = p.user_id')) {
+        const p = profiles.get(String(params[0]));
+        return { rows: p ? [p] : [] };
+      }
+      if (q.startsWith('SELECT id, slug, name, description, is_sectioned')) {
+        return {
+          rows: [
+            { id: 'd-vol', slug: 'volunteers', name: 'Volunteers', description: '', is_sectioned: true, has_public_intake: true, registration_open: true, updated_at: new Date().toISOString() },
+            { id: 'd-hr', slug: 'hr', name: 'Human Resources', description: '', is_sectioned: false, has_public_intake: false, registration_open: true, updated_at: new Date().toISOString() },
+          ],
+        };
+      }
+      if (q.startsWith('SELECT COUNT(*)::text AS cnt FROM rate_limit_events')) {
+        return { rows: [{ cnt: '0' }] };
+      }
+      if (q.startsWith('SELECT id, registration_open FROM departments WHERE slug = $1')) {
+        return { rows: [{ id: 'd-vol', registration_open: true }] };
+      }
+      if (q.startsWith('SELECT value FROM settings WHERE key = $1')) {
+        return { rows: [{ value: true }] };
+      }
+      if (q.startsWith('SELECT id FROM applications WHERE lower(application_type) = $1')) {
+        return { rows: [] };
+      }
+      if (q.startsWith('INSERT INTO applications (')) {
+        const id = `app-vol-${appsDb.length + 1}`;
+        const row: Record<string, unknown> = {
+          id,
+          application_code: String(params[0]),
+          application_type: String(params[1]),
+          department_id: String(params[2]),
+          department_slug: String(params[3]),
+          applicant_name: String(params[4]),
+          email: String(params[5]),
+          gender: String(params[9]),
+          answers: JSON.parse(String(params[17])),
+          status: 'pending',
+          created_at: new Date().toISOString(),
+        };
+        appsDb.push(row);
+        return { rows: [row] };
+      }
+      if (q.startsWith('INSERT INTO application_medical')) {
+        const rec = {
+          application_id: String(params[0]),
+          has: Boolean(params[1]),
+          details: String(params[2]),
+        };
+        medicalInserts.push(rec);
+        const app = appsDb.find((a) => a.id === rec.application_id);
+        if (app) {
+          app.medical_has_conditions = rec.has;
+          app.medical_details = rec.details;
+        }
+        return { rows: [] };
+      }
+      if (q.includes('FROM applications a')) {
+        const includesJoin = q.includes('LEFT JOIN application_medical m');
+        return {
+          rows: appsDb.map((a) => {
+            if (includesJoin) return { ...a };
+            const { medical_has_conditions: _f, medical_details: _d, ...noMed } = a;
+            return noMed;
+          }),
+        };
+      }
+      return { rows: [] };
+    },
+    async connect() {
+      return {
+        query: (sql: string, params?: unknown[]) => mockPool.query(sql, params),
+        release: () => {},
+      };
+    },
+  };
+
+  const prevDbUrl = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = 'postgres://mock-for-unit-test';
+  setPoolForTests(mockPool as unknown as import('pg').Pool);
+
+  const server = http.createServer((req, res) => {
+    void vercelHandler(req, res);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  try {
+    const addr = server.address();
+    assert.ok(addr && typeof addr === 'object');
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    const basePayload = {
+      intake_version: 2,
+      track: 'volunteers',
+      gender: 'female',
+      applicant_name: 'Noura Al-Qahtani',
+      email: 'noura.vol@example.com',
+      phone: '+966501234567',
+      phone_country: 'SA',
+      emergency_phone: '+966509876543',
+      emergency_phone_country: 'SA',
+      emergency_contact_relationship: 'Parent / Guardian',
+      institution: 'Leadership International School',
+      grade_or_year: '11th Grade',
+      birth_date: '2009-05-14',
+      experience: 'Floor runner at school MUN.',
+      privacy_policy_accepted: true,
+      terms_accepted: true,
+    };
+
+    // 1. Empty submit rejected
+    const emptyRes = await fetch(`${baseUrl}/api/public/applications/team`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...basePayload, answers: {} }),
+    });
+    assert.equal(emptyRes.status, 400);
+    const emptyJson = (await emptyRes.json()) as { errors: Record<string, string> };
+    assert.ok(emptyJson.errors.volunteer_qualifications);
+    assert.ok(emptyJson.errors.volunteer_pressure_handling);
+    assert.ok(emptyJson.errors.volunteer_active_argument);
+    assert.ok(emptyJson.errors.volunteer_medical_info);
+
+    // 2. Whitespace-only submit rejected
+    const spaceRes = await fetch(`${baseUrl}/api/public/applications/team`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...basePayload,
+        answers: {
+          volunteer_qualifications: '   ',
+          volunteer_pressure_handling: '\t\n',
+          volunteer_active_argument: '  ',
+          volunteer_medical_info: '   ',
+        },
+      }),
+    });
+    assert.equal(spaceRes.status, 400);
+
+    // 3. Complete submit with sensitive Q14 stores Q14 ONLY in application_medical
+    const medRes = await fetch(`${baseUrl}/api/public/applications/team`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...basePayload,
+        answers: {
+          volunteer_qualifications: '  Organized and calm  ',
+          volunteer_pressure_handling: '  Deep breaths and checklists  ',
+          volunteer_active_argument: '  Listen calmly and escalate  ',
+          volunteer_medical_info: '  Asthma inhaler required  ',
+        },
+      }),
+    });
+    assert.equal(medRes.status, 201);
+    const insertedMedApp = appsDb.find((a) => a.email === 'noura.vol@example.com');
+    assert.ok(insertedMedApp);
+    const insertedAnswers = insertedMedApp.answers as Record<string, string>;
+    assert.equal(insertedAnswers.volunteer_qualifications, 'Organized and calm');
+    assert.equal(insertedAnswers.volunteer_pressure_handling, 'Deep breaths and checklists');
+    assert.equal(insertedAnswers.volunteer_active_argument, 'Listen calmly and escalate');
+    assert.equal(insertedAnswers.volunteer_questions_version, '2');
+    assert.equal('volunteer_medical_info' in insertedAnswers, false);
+    assert.equal(medicalInserts[0].has, true);
+    assert.equal(medicalInserts[0].details, 'Asthma inhaler required');
+
+    // 4. Complete submit with "None" for Q14 avoids false medical flag
+    const noneRes = await fetch(`${baseUrl}/api/public/applications/team`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...basePayload,
+        email: 'sara.vol@example.com',
+        answers: {
+          volunteer_qualifications: 'Helpful and punctual',
+          volunteer_pressure_handling: 'Stay focused',
+          volunteer_active_argument: 'De-escalate calmly',
+          volunteer_medical_info: 'None',
+        },
+      }),
+    });
+    assert.equal(noneRes.status, 201);
+    assert.equal(medicalInserts[1].has, false);
+    assert.equal(medicalInserts[1].details, 'None');
+    const noneSummary = formatMedicalDisclosureSummary({
+      medical_has_conditions: false,
+      medical_details: 'None',
+      answers: {},
+    });
+    assert.equal(noneSummary.hasConditions, false);
+    assert.equal(noneSummary.displayText, 'None');
+
+    // 5. Admin sees all 4 answers on new apps and original 3 answers on legacy app (no blanks mixed)
+    const adminRes = await fetch(`${baseUrl}/api/applications`, {
+      headers: { Authorization: `Bearer ${tokens.admin}` },
+    });
+    assert.equal(adminRes.status, 200);
+    const adminBody = (await adminRes.json()) as {
+      applications: Array<{
+        application_type: string;
+        email: string;
+        answers: Record<string, string>;
+        medical_has_conditions?: boolean;
+        medical_details?: string;
+      }>;
+    };
+    const adminNew = adminBody.applications.find((a) => a.email === 'noura.vol@example.com');
+    const adminOld = adminBody.applications.find((a) => a.email === 'legacy@example.com');
+    assert.ok(adminNew && adminOld);
+    assert.equal(isNewVolunteerApplication(adminNew as never), true);
+    assert.equal(isNewVolunteerApplication(adminOld as never), false);
+    assert.equal(adminNew.medical_details, 'Asthma inhaler required');
+    assert.deepEqual(
+      formatApplicationAnswersForReview(adminNew as never, { includeMedical: false }).map((x) => x.id),
+      ['volunteer_qualifications', 'volunteer_pressure_handling', 'volunteer_active_argument']
+    );
+    assert.deepEqual(
+      formatApplicationAnswersForReview(adminOld as never, { includeMedical: true }).map((x) => x.id),
+      ['volunteer_why_lismun', 'volunteer_conflict_disrespect', 'volunteer_medical_emergency']
+    );
+
+    // 6. Volunteer Head & HR CANNOT read Volunteer medical data
+    for (const token of [tokens.volHead, tokens.hrHead]) {
+      const res = await fetch(`${baseUrl}/api/applications${token === tokens.hrHead ? '?scope=hr_roster' : ''}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      assert.equal(res.status, 200);
+      const body = (await res.json()) as { applications: Array<Record<string, unknown>> };
+      for (const row of body.applications) {
+        assert.equal('medical_has_conditions' in row, false);
+        assert.equal('medical_details' in row, false);
+        assert.equal('volunteer_medical_info' in (row.answers as Record<string, unknown>), false);
+      }
+    }
+
+    assert.ok(setConfigCalls >= 3);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    setPoolForTests(null);
+    resetMigrationCacheForTests();
+    if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDbUrl;
+  }
+});

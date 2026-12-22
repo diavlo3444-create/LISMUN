@@ -48,7 +48,11 @@ import {
 } from './OperationalHubComponents';
 import { LiveQrScannerWorkspace } from './ScannerAndPassPages';
 import { AccountManagementPanel } from './AccountManagementPanel';
-import { formatApplicationAnswersForReview } from '../shared/intake';
+import {
+  VOLUNTEER_QUESTIONS,
+  formatApplicationAnswersForReview,
+  isNewVolunteerApplication,
+} from '../shared/intake';
 import {
   ALL_PERMISSION_KEYS,
   CORE_DEPARTMENTS,
@@ -1843,56 +1847,81 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                 )}
               </div>
 
-              {(selectedApp.medical_has_conditions !== undefined || selectedApp.medical_details) && (
-                <div className="mt-4 border border-[#DC2626]/45 bg-[#16080D]/80 p-3.5 text-xs">
-                  <p className="font-mono text-[10px] tracking-[0.16em] text-[#FCA5A5] uppercase">
-                    Isolated Confidential Medical Partition (Admin Only)
-                  </p>
-                  <p className="mt-1.5 text-[#E8E1D2]/85">
-                    Conditions reported: {selectedApp.medical_has_conditions ? 'Yes' : 'No'}
-                    {selectedApp.medical_details ? ` — ${selectedApp.medical_details}` : ''}
-                  </p>
-                </div>
-              )}
-
               {(() => {
-                const formatted = formatApplicationAnswersForReview(selectedApp, { includeMedical: true });
+                const isNewVol = isNewVolunteerApplication(selectedApp);
+                const volQ14 = VOLUNTEER_QUESTIONS.find((q) => q.id === 'volunteer_medical_info');
+                const showLegacyMedicalBox =
+                  !isNewVol &&
+                  (selectedApp.medical_has_conditions !== undefined || selectedApp.medical_details);
+                const volMedAnswer = selectedApp.medical_details?.trim()
+                  ? selectedApp.medical_details.trim()
+                  : selectedApp.medical_has_conditions
+                    ? 'Yes — Details not provided'
+                    : 'None';
+                const formatted = formatApplicationAnswersForReview(selectedApp, {
+                  includeMedical: !isNewVol,
+                });
                 return (
-                  <div className="mt-4 space-y-3 border-t border-[#263D59]/55 pt-4 text-xs">
-                    {selectedApp.experience && (
-                      <div>
-                        <p className="font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
-                          Experience
+                  <>
+                    {(isNewVol || showLegacyMedicalBox) && (
+                      <div className="mt-4 border border-[#DC2626]/45 bg-[#16080D]/80 p-3.5 text-xs">
+                        <p className="font-mono text-[10px] tracking-[0.16em] text-[#FCA5A5] uppercase">
+                          Isolated Confidential Medical Partition (Admin Only)
                         </p>
-                        <p className="mt-1 whitespace-pre-wrap text-[#E8E1D2]/85">
-                          {selectedApp.experience}
-                        </p>
-                      </div>
-                    )}
-                    {selectedApp.statement && (
-                      <div>
-                        <p className="font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
-                          Personal Statement
-                        </p>
-                        <p className="mt-1 whitespace-pre-wrap text-[#E8E1D2]/85">
-                          {selectedApp.statement}
-                        </p>
-                      </div>
-                    )}
-                    {formatted.length > 0 && (
-                      <div className="grid gap-2.5 sm:grid-cols-2">
-                        {formatted.map((item) => (
-                          <div key={item.id} className="border border-[#263D59]/45 bg-[#030914]/65 p-2.5">
-                            <p className="font-mono text-[10px] tracking-[0.14em] text-[#B89A62] uppercase">
-                              {item.numberLabel ? `${item.numberLabel} · ` : ''}
-                              {item.questionLabel}
+                        {isNewVol && volQ14 ? (
+                          <div className="mt-1.5 space-y-1">
+                            <p className="font-mono text-[10px] tracking-[0.12em] text-[#D5BD8B] uppercase">
+                              Q{volQ14.number} · {volQ14.label}
                             </p>
-                            <p className="mt-1 whitespace-pre-wrap text-[#E8E1D2]/85">{item.answerText}</p>
+                            <p className="whitespace-pre-wrap text-[#E8E1D2]/90">
+                              {volMedAnswer}
+                            </p>
                           </div>
-                        ))}
+                        ) : (
+                          <p className="mt-1.5 text-[#E8E1D2]/85">
+                            Conditions reported: {selectedApp.medical_has_conditions ? 'Yes' : 'No'}
+                            {selectedApp.medical_details ? ` — ${selectedApp.medical_details}` : ''}
+                          </p>
+                        )}
                       </div>
                     )}
-                  </div>
+
+                    <div className="mt-4 space-y-3 border-t border-[#263D59]/55 pt-4 text-xs">
+                      {selectedApp.experience && (
+                        <div>
+                          <p className="font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
+                            Experience
+                          </p>
+                          <p className="mt-1 whitespace-pre-wrap text-[#E8E1D2]/85">
+                            {selectedApp.experience}
+                          </p>
+                        </div>
+                      )}
+                      {selectedApp.statement && (
+                        <div>
+                          <p className="font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
+                            Personal Statement
+                          </p>
+                          <p className="mt-1 whitespace-pre-wrap text-[#E8E1D2]/85">
+                            {selectedApp.statement}
+                          </p>
+                        </div>
+                      )}
+                      {formatted.length > 0 && (
+                        <div className="grid gap-2.5 sm:grid-cols-2">
+                          {formatted.map((item) => (
+                            <div key={item.id} className="border border-[#263D59]/45 bg-[#030914]/65 p-2.5">
+                              <p className="font-mono text-[10px] tracking-[0.14em] text-[#B89A62] uppercase">
+                                {item.numberLabel ? `${item.numberLabel} · ` : ''}
+                                {item.questionLabel}
+                              </p>
+                              <p className="mt-1 whitespace-pre-wrap text-[#E8E1D2]/85">{item.answerText}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </>
                 );
               })()}
 
