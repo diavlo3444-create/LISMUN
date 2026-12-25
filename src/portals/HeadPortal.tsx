@@ -108,6 +108,7 @@ export const HeadPortal: React.FC = () => {
   const [applicantStatusTab, setApplicantStatusTab] = useState<'pending' | 'accepted' | 'rejected' | 'waitlisted'>('pending');
   const [headNotes, setHeadNotes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [appsError, setAppsError] = useState<string | null>(null);
 
   const loadApps = useCallback(async () => {
     setLoading(true);
@@ -117,8 +118,10 @@ export const HeadPortal: React.FC = () => {
         `/api/applications${q}`
       );
       setApps(res.applications || []);
-    } catch {
+      setAppsError(null);
+    } catch (err) {
       setApps([]);
+      setAppsError(err instanceof Error ? err.message : 'Unable to load applications.');
     } finally {
       setLoading(false);
     }
@@ -247,6 +250,11 @@ export const HeadPortal: React.FC = () => {
           </div>
           {loading ? (
             <LoadingSkeleton rows={4} />
+          ) : appsError ? (
+            <EmptyState
+              title="Unable to Load Applicants"
+              description={`The applications request failed: ${appsError}`}
+            />
           ) : headFilteredApps.length === 0 ? (
             <EmptyState
               title={`No ${applicantStatusTab} Applicants`}
