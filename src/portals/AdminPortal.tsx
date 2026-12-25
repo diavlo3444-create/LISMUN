@@ -531,9 +531,9 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
     if (appSearch) {
       const q = appSearch.toLowerCase();
       if (
-        !a.applicant_name.toLowerCase().includes(q) &&
-        !a.email.toLowerCase().includes(q) &&
-        !a.application_code.toLowerCase().includes(q)
+        !String(a.applicant_name ?? '').toLowerCase().includes(q) &&
+        !String(a.email ?? '').toLowerCase().includes(q) &&
+        !String(a.application_code ?? '').toLowerCase().includes(q)
       ) {
         return false;
       }
