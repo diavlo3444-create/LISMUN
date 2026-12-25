@@ -569,6 +569,11 @@ export function canHeadAccessApplication(
   if (appTrack === 'media' || appTrack === 'press') {
     if (actorDept !== 'media_press') return { scopeMatch: false, editable: false };
     const subScope = getMediaPressSubScope(actor);
+    // Media intake is retired. Media-only heads must not access any application
+    // records, including legacy Media records or the separate Press track.
+    if (subScope === 'media') {
+      return { scopeMatch: false, editable: false };
+    }
     if (subScope !== 'both' && subScope !== appTrack) {
       return { scopeMatch: false, editable: false };
     }
