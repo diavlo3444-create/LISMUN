@@ -78,7 +78,7 @@ superAdminRouter.get(
       const primaryEmail = getPrimarySuperAdminEmail();
       const accounts = profilesRes.rows.map((r) => ({
         ...r,
-        is_primary_super_admin: Boolean(primaryEmail) && r.email.toLowerCase() === primaryEmail,
+        is_primary_super_admin: Boolean(primaryEmail) && String(r.email ?? '').trim().toLowerCase() === primaryEmail,
       }));
 
       // Build the EB roster from every source used by Account Management:
@@ -447,7 +447,7 @@ superAdminRouter.patch(
       }
 
       const primaryEmail = getPrimarySuperAdminEmail();
-      if (target.role === 'super_admin' || (primaryEmail && target.email.toLowerCase() === primaryEmail)) {
+      if (target.role === 'super_admin' || (primaryEmail && String(target.email ?? '').trim().toLowerCase() === primaryEmail)) {
         res.status(403).json({
           error: 'PROTECTED_ACCOUNT',
           message: 'Super Admin accounts cannot be edited, demoted, suspended, or deleted through Account Management.',
@@ -522,7 +522,7 @@ superAdminRouter.patch(
           res.status(400).json({ error: 'INVALID_EMAIL', message: 'Enter a valid email address.' });
           return;
         }
-        if (nextEmail !== target.email.toLowerCase()) {
+        if (nextEmail !== String(target.email ?? '').trim().toLowerCase()) {
           const duplicate = (
             await pool.query<{ id: string }>(
               `SELECT id FROM users WHERE lower(email) = $1 AND id <> $2 LIMIT 1`,
@@ -729,7 +729,7 @@ superAdminRouter.delete(
       const primaryEmail = getPrimarySuperAdminEmail();
       if (
         target.role === 'super_admin' ||
-        (primaryEmail && target.email.toLowerCase() === primaryEmail) ||
+        (primaryEmail && String(target.email ?? '').trim().toLowerCase() === primaryEmail) ||
         userId === req.authUser!.user_id
       ) {
         res.status(403).json({
