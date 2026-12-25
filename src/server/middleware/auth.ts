@@ -77,7 +77,7 @@ export async function resolveProfileByUserId(userId: string): Promise<UserProfil
 
   const primaryEmail = getPrimarySuperAdminEmail();
   const isPrimarySuperAdmin =
-    Boolean(primaryEmail) && row.email.toLowerCase() === primaryEmail;
+    Boolean(primaryEmail) && String(row.email ?? '').toLowerCase() === primaryEmail;
   const effectiveRole = isPrimarySuperAdmin ? 'super_admin' : row.role;
 
   return {
