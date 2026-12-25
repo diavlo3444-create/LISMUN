@@ -553,8 +553,15 @@ export function canHeadAccessApplication(
     return { scopeMatch: false, editable: false };
   }
 
-  const appTrack = normalizeDepartment(app.application_type || app.department_slug);
-  if (!['media', 'press', 'volunteers', 'security'].includes(appTrack)) {
+  const allowedTracks = ['media', 'press', 'volunteers', 'security'];
+  const applicationTrack = normalizeDepartment(app.application_type);
+  const departmentTrack = normalizeDepartment(app.department_slug);
+  // Prefer the explicit intake track, but fall back to the department when
+  // application_type contains a generic/legacy value (for example "staff").
+  const appTrack = allowedTracks.includes(applicationTrack)
+    ? applicationTrack
+    : departmentTrack;
+  if (!allowedTracks.includes(appTrack)) {
     return { scopeMatch: false, editable: false };
   }
 
@@ -572,7 +579,8 @@ export function canHeadAccessApplication(
   // A head with an explicitly assigned gender is limited to that section.
   // A head with no gender assigned can review both male and female applicants.
   const actorGender = getActorGenderScope(actor);
-  if (actorGender && app.gender && actorGender !== app.gender) {
+  const applicantGender = String(app.gender ?? '').trim().toLowerCase();
+  if (actorGender && applicantGender && actorGender !== applicantGender) {
     return { scopeMatch: false, editable: false };
   }
 
