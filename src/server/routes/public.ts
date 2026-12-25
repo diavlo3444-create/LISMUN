@@ -160,7 +160,7 @@ publicRouter.post('/files/init-upload', requireDbMiddleware, async (req, res, ne
     const mimeType = String(req.body?.mime_type ?? '').trim().toLowerCase();
     const sizeBytes = Number(req.body?.size_bytes ?? 0);
 
-    if (!['media', 'press', 'volunteers', 'security', 'chair'].includes(appType)) {
+    if (!['press', 'volunteers', 'security', 'chair'].includes(appType)) {
       res.status(400).json({ error: 'INVALID_TRACK', message: 'Invalid application track.' });
       return;
     }
@@ -369,6 +369,14 @@ publicRouter.get('/files/download', requireDbMiddleware, async (req: Authenticat
 // POST /api/public/applications/team (Security / Media / Press / Volunteers)
 publicRouter.post('/applications/team', requireDbMiddleware, async (req, res, next) => {
   try {
+    if (String(req.body?.track ?? '').trim().toLowerCase() === 'media') {
+      res.status(410).json({
+        error: 'TRACK_RETIRED',
+        message: 'Media applications are no longer accepted.',
+      });
+      return;
+    }
+
     if (String(req.body?.website ?? '').trim()) {
       // Honeypot triggered: silent fake success
       res.status(201).json({ ok: true, application_code: 'LM-VERIFIED' });
