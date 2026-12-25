@@ -183,7 +183,7 @@ export const StatusLabel: React.FC<{
       className={`inline-flex items-center gap-1.5 font-mono text-[10px] tracking-[0.14em] uppercase whitespace-nowrap ${textColor}`}
     >
       <span aria-hidden="true" className={`inline-block h-1.5 w-1.5 shrink-0 ${markColor}`} />
-      <span>{status.replace(/_/g, ' ')}</span>
+      <span>{String(status ?? '').replace(/_/g, ' ') || 'Unknown'}</span>
     </span>
   );
 };
