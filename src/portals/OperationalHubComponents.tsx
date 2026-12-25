@@ -113,7 +113,7 @@ export const OrgChartAndRolesView: React.FC<{
 
   const createPosition = async (e: React.FormEvent) => {
     e.preventDefault();
-    const member = roster.find((m) => m.email.toLowerCase() === memberEmail.toLowerCase());
+    const member = roster.find((m) => String(m.email ?? '').toLowerCase() === memberEmail.toLowerCase());
     try {
       await apiRequest('/api/departments/roles/positions', {
         method: 'POST',
