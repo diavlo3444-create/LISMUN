@@ -126,7 +126,7 @@ export const StatusLabel: React.FC<{
   status: string;
   tone?: 'gold' | 'green' | 'amber' | 'red' | 'neutral';
 }> = ({ status, tone }) => {
-  const s = status.toLowerCase();
+  const s = String(status ?? '').toLowerCase();
   const resolvedTone =
     tone ||
     (s.includes('accept') ||
