@@ -63,13 +63,6 @@ const TRACK_CATALOG: ReadonlyArray<{
   summaryLabel: string;
 }> = [
   {
-    id: 'media',
-    title: 'Media',
-    tagline: 'Photography, videography, and live visual coverage.',
-    questionCount: MEDIA_QUESTIONS.length,
-    summaryLabel: `10 Profile · ${MEDIA_QUESTIONS.length} Media Prompts`,
-  },
-  {
     id: 'volunteers',
     title: 'Volunteers',
     tagline: 'Committee floor runners and delegate hospitality.',
@@ -153,7 +146,7 @@ function readInitialDraft(): Partial<SavedDraftState> {
       parsed.track === 'security';
     return {
       ...parsed,
-      track: isValidTrack ? parsed.track : 'media',
+      track: isValidTrack && parsed.track !== 'media' ? parsed.track : 'press',
       answersByTrack: {
         media:
           rawAnswers?.media && typeof rawAnswers.media === 'object'
@@ -268,7 +261,7 @@ export const PublicApplicationPage: React.FC<{
   } | null>(null);
 
   // Selected track
-  const [track, setTrack] = useState<TeamTrack>(initialDraft.track ?? 'media');
+  const [track, setTrack] = useState<TeamTrack>(initialDraft.track ?? 'press');
 
   // Shared General Information (Q1–Q10) / Security Personal & Experience (1–8)
   const [applicantName, setApplicantName] = useState(
