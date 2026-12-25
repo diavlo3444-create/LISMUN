@@ -113,8 +113,8 @@ export const DepartmentQrSectionView: React.FC<{ departmentSlug?: string }> = ({
 
   const filtered = passes.filter(
     (p) =>
-      p.full_name.toLowerCase().includes(query.toLowerCase()) ||
-      p.pass_code.toLowerCase().includes(query.toLowerCase())
+      String(p.full_name ?? '').toLowerCase().includes(query.toLowerCase()) ||
+      String(p.pass_code ?? '').toLowerCase().includes(query.toLowerCase())
   );
 
   return (
