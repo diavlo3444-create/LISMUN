@@ -11,6 +11,7 @@ import {
 } from '../middleware/auth.ts';
 import {
   canHeadAccessApplication,
+  canonicalDepartmentForStorage,
   cleanDecisionMakerName,
   hasPermission,
   isDccActor,
@@ -171,7 +172,10 @@ applicationsRouter.get('/', async (req: AuthenticatedRequest, res, next) => {
     }
 
     // 3. DCC Head -> Delegates & Chairs ONLY (zero team registrations)
-    if (isDccActor(actor, req.departments)) {
+    if (
+      isDccActor(actor, req.departments) &&
+      canonicalDepartmentForStorage(actor.department_slug) === 'dcc'
+    ) {
       const dccRows = allRows
         .filter((a) => a.application_type === 'delegate' || a.application_type === 'chair')
         .map((a) => (canViewHeadMedical ? a : stripAllMedical(a)));
