@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './AuthContext';
 import { navigate, usePathname } from './router';
 import { useSeo } from './useSeo';
@@ -12,79 +12,25 @@ import App from '../App';
 import { isEbHeadActor } from '../shared/permissions';
 import type { UserProfile } from '../shared/types';
 
-const SuperAdminSetupPage = lazy(() =>
-  import('../portals/SuperAdminSetupPage').then((m) => ({ default: m.SuperAdminSetupPage }))
-);
-const PublicApplicationPage = lazy(() =>
-  import('./components/PublicApplicationPage').then((m) => ({
-    default: m.PublicApplicationPage,
-  }))
-);
-const MunGuidePage = lazy(() =>
-  import('../portals/MunGuidePage').then((m) => ({
-    default: m.MunGuidePage,
-  }))
-);
-const PortalLoginPage = lazy(() =>
-  import('../portals/PortalLoginPages').then((m) => ({
-    default: m.PortalLoginPage,
-  }))
-);
-const TeamMemberSignupPage = lazy(() =>
-  import('../portals/OnboardingPages').then((m) => ({
-    default: m.TeamMemberSignupPage,
-  }))
-);
-const EbSignupPage = lazy(() =>
-  import('../portals/OnboardingPages').then((m) => ({
-    default: m.EbSignupPage,
-  }))
-);
-const AccountSetupPage = lazy(() =>
-  import('../portals/OnboardingPages').then((m) => ({
-    default: m.AccountSetupPage,
-  }))
-);
-const HeadSetupPage = lazy(() =>
-  import('../portals/OnboardingPages').then((m) => ({
-    default: m.HeadSetupPage,
-  }))
-);
-const LegalDocumentPage = lazy(() =>
-  import('../portals/OnboardingPages').then((m) => ({
-    default: m.LegalDocumentPage,
-  }))
-);
-const MyQrPassView = lazy(() =>
-  import('../portals/ScannerAndPassPages').then((m) => ({
-    default: m.MyQrPassView,
-  }))
-);
-const LiveQrScannerWorkspace = lazy(() =>
-  import('../portals/ScannerAndPassPages').then((m) => ({
-    default: m.LiveQrScannerWorkspace,
-  }))
-);
-const AdminPortal = lazy(() =>
-  import('../portals/AdminPortal').then((m) => ({
-    default: m.AdminPortal,
-  }))
-);
-const HeadPortal = lazy(() =>
-  import('../portals/HeadPortal').then((m) => ({
-    default: m.HeadPortal,
-  }))
-);
-const EbPortal = lazy(() =>
-  import('../portals/EbPortal').then((m) => ({
-    default: m.EbPortal,
-  }))
-);
-const StaffPortal = lazy(() =>
-  import('../portals/StaffPortal').then((m) => ({
-    default: m.StaffPortal,
-  }))
-);
+import { SuperAdminSetupPage } from '../portals/SuperAdminSetupPage';
+import { MunGuidePage } from '../portals/MunGuidePage';
+import { PortalLoginPage } from '../portals/PortalLoginPages';
+import {
+  TeamMemberSignupPage,
+  EbSignupPage,
+  AccountSetupPage,
+  HeadSetupPage,
+  LegalDocumentPage,
+} from '../portals/OnboardingPages';
+import {
+  MyQrPassView,
+  LiveQrScannerWorkspace,
+} from '../portals/ScannerAndPassPages';
+import { AdminPortal } from '../portals/AdminPortal';
+import { HeadPortal } from '../portals/HeadPortal';
+import { EbPortal } from '../portals/EbPortal';
+import { StaffPortal } from '../portals/StaffPortal';
+import { PublicApplicationPage } from './components/PublicApplicationPage';
 
 const PortalGuard: React.FC<{
   loginPath: string;
@@ -198,14 +144,7 @@ const RouteRenderer: React.FC = () => {
 
   return (
     <PortalErrorBoundary resetKey={pathname}>
-      <Suspense
-        fallback={
-          <div className="min-h-screen bg-[#030914] p-8">
-            <LoadingSkeleton rows={5} />
-          </div>
-        }
-      >
-        {pathname === '/learn' || pathname === '/learn/' ? (
+              {pathname === '/learn' || pathname === '/learn/' ? (
           <MunGuidePage />
         ) : pathname === '/setup' ? (
           <SuperAdminSetupPage />
@@ -342,8 +281,7 @@ const RouteRenderer: React.FC = () => {
         ) : (
           <App />
         )}
-      </Suspense>
-    </PortalErrorBoundary>
+          </PortalErrorBoundary>
   );
 };
 
