@@ -2027,6 +2027,44 @@ test('GET /api/applications medical visibility: Super Admin, Admin, scoped Heads
       medical_has_conditions: true,
       medical_details: 'Severe peanut allergy (EpiPen)',
     },
+    {
+      id: 'app-sec-female-1',
+      application_code: 'LM-SEC-103',
+      application_type: 'security',
+      department_id: 'd-sec',
+      department_slug: 'security',
+      applicant_name: 'Noura Saeed',
+      email: 'noura@example.com',
+      gender: 'female',
+      status: 'pending',
+      answers: { security_why_team: 'Organized and composed' },
+      attachments: [],
+      decision_by: null,
+      decision_by_name: null,
+      admin_decision_notes: null,
+      review_notes: null,
+      medical_has_conditions: false,
+      medical_details: '',
+    },
+    {
+      id: 'app-press-male-1',
+      application_code: 'LM-PRS-202',
+      application_type: 'press',
+      department_id: 'd-med',
+      department_slug: 'media_press',
+      applicant_name: 'Karim Haddad',
+      email: 'karim@example.com',
+      gender: 'male',
+      status: 'pending',
+      answers: { press_why_join: 'Editorial journalism experience' },
+      attachments: [],
+      decision_by: null,
+      decision_by_name: null,
+      admin_decision_notes: null,
+      review_notes: null,
+      medical_has_conditions: false,
+      medical_details: '',
+    },
   ];
 
   const mockPool = {
@@ -2094,12 +2132,12 @@ test('GET /api/applications medical visibility: Super Admin, Admin, scoped Heads
       });
       assert.equal(res.status, 200);
       const body = (await res.json()) as { applications: Array<Record<string, unknown>> };
-      assert.equal(body.applications.length, 3);
+      assert.equal(body.applications.length, 5);
       assert.equal(body.applications[0].medical_details, 'Mild asthma — carries inhaler');
       assert.equal(body.applications[2].medical_details, 'Severe peanut allergy (EpiPen)');
     }
 
-    // 2. Security Head (Boys) sees ONLY Security Boys applicants + their medical disclosures (never Media/Girls), and Admin notes remain stripped
+    // 2. Security Head (Boys) sees ALL Security applicants (male AND female) + their medical disclosures (never Media/Press), and Admin notes remain stripped
     const secRes = await fetch(`${baseUrl}/api/applications`, {
       headers: { Authorization: `Bearer ${tokens.secHead}` },
     });
@@ -2107,7 +2145,7 @@ test('GET /api/applications medical visibility: Super Admin, Admin, scoped Heads
     const secBody = (await secRes.json()) as { applications: Array<Record<string, unknown>> };
     assert.deepEqual(
       secBody.applications.map((a) => a.id),
-      ['app-sec-male-1', 'app-sec-male-2']
+      ['app-sec-male-1', 'app-sec-male-2', 'app-sec-female-1']
     );
     assert.equal(secBody.applications[0].medical_has_conditions, true);
     assert.equal(secBody.applications[0].medical_details, 'Mild asthma — carries inhaler');
@@ -2116,7 +2154,7 @@ test('GET /api/applications medical visibility: Super Admin, Admin, scoped Heads
     assert.equal(secBody.applications[1].medical_has_conditions, false);
     assert.equal(secBody.applications[1].medical_details, '');
 
-    // 3. Media Co-Head (Girls) sees ONLY Media Girls applicants + medical info (even media_medical_concerns), never Security
+    // 3. Media/Press Co-Head (Girls) sees ALL Media AND Press applicants (female AND male) + medical info, never Security
     const mediaRes = await fetch(`${baseUrl}/api/applications`, {
       headers: { Authorization: `Bearer ${tokens.mediaCoHead}` },
     });
@@ -2124,7 +2162,7 @@ test('GET /api/applications medical visibility: Super Admin, Admin, scoped Heads
     const mediaBody = (await mediaRes.json()) as {
       applications: Array<{ id: string; medical_has_conditions: boolean; medical_details: string; answers: Record<string, string> }>;
     };
-    assert.deepEqual(mediaBody.applications.map((a) => a.id), ['app-media-female-1']);
+    assert.deepEqual(mediaBody.applications.map((a) => a.id), ['app-media-female-1', 'app-press-male-1']);
     assert.equal(mediaBody.applications[0].medical_has_conditions, true);
     assert.equal(mediaBody.applications[0].medical_details, 'Severe peanut allergy (EpiPen)');
     assert.equal(mediaBody.applications[0].answers.media_medical_concerns, 'Severe peanut allergy (EpiPen)');

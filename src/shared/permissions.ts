@@ -553,7 +553,7 @@ export function canHeadAccessApplication(
     return { scopeMatch: false, editable: false };
   }
 
-  const allowedTracks = ['media', 'press', 'volunteers', 'security'];
+  const allowedTracks = ['media', 'press', 'media_press', 'volunteers', 'security'];
   const applicationTrack = normalizeDepartment(app.application_type);
   const departmentTrack = normalizeDepartment(app.department_slug);
   // Prefer the explicit intake track, but fall back to the department when
@@ -566,29 +566,15 @@ export function canHeadAccessApplication(
   }
 
   const actorDept = canonicalDepartmentForStorage(actor.department_slug);
-  if (appTrack === 'media' || appTrack === 'press') {
+  if (appTrack === 'media' || appTrack === 'press' || appTrack === 'media_press') {
+    // Press and Media applications are merged under the unified media_press department
+    // so Press Heads, Media Heads, and Media & Press Heads see both tracks together.
     if (actorDept !== 'media_press') return { scopeMatch: false, editable: false };
-    const subScope = getMediaPressSubScope(actor);
-    // Media intake is retired. Media-only heads must not access any application
-    // records, including legacy Media records or the separate Press track.
-    if (subScope === 'media') {
-      return { scopeMatch: false, editable: false };
-    }
-    if (subScope !== 'both' && subScope !== appTrack) {
-      return { scopeMatch: false, editable: false };
-    }
   } else if (actorDept !== appTrack) {
     return { scopeMatch: false, editable: false };
   }
 
-  // A head with an explicitly assigned gender is limited to that section.
-  // A head with no gender assigned can review both male and female applicants.
-  const actorGender = getActorGenderScope(actor);
-  const applicantGender = String(app.gender ?? '').trim().toLowerCase();
-  if (actorGender && applicantGender && actorGender !== applicantGender) {
-    return { scopeMatch: false, editable: false };
-  }
-
+  // Heads of both genders see all applicants within their own department.
   const isPending = app.status === 'pending' || app.status === 'received';
   return { scopeMatch: true, editable: isPending };
 }

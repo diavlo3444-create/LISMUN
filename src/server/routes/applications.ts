@@ -183,8 +183,8 @@ applicationsRouter.get('/', async (req: AuthenticatedRequest, res, next) => {
       return;
     }
 
-    // 4. Operational Department Heads & Co-Heads (media_press / security / volunteers) -> scoped visibility.
-    // Heads can view all statuses and medical disclosures in their own department/section; recommendations remain pending-only.
+    // 4. Operational Department Heads & Co-Heads (media_press / security / volunteers) -> department-scoped visibility.
+    // Heads of both genders can view all statuses and applicants in their own department (Media & Press merged); recommendations remain pending-only.
     if (isEbHeadActor(actor)) {
       const visible = allRows
         .filter((a) => canHeadAccessApplication(actor, a).scopeMatch)
@@ -235,7 +235,7 @@ applicationsRouter.post('/:id/recommend', async (req: AuthenticatedRequest, res,
     if (!access.scopeMatch) {
       res.status(403).json({
         error: 'FORBIDDEN',
-        message: 'Application is outside your department and section scope.',
+        message: 'Application is outside your department scope.',
       });
       return;
     }

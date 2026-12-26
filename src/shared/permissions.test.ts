@@ -207,47 +207,98 @@ test('Portal & Scanner isolation: non-security heads/EB/staff never get qr.scan 
   assert.equal(canAccessPortal(securityStaff, 'security'), true);
 });
 
-test('Head Stage 1 pending-only isolation, gender/department scoping, and media_press sub-scope', () => {
+test('Head Stage 1 pending-only lock, cross-gender department visibility, and merged Media & Press access', () => {
   const maleSecHead = makeUser({
     role: 'department_head',
     department_slug: 'security',
     gender: 'male',
   });
+  const femaleSecHead = makeUser({
+    role: 'department_head',
+    department_slug: 'security',
+    gender: 'female',
+  });
 
+  // Both male and female heads see and can recommend ALL genders in their own department
   assert.deepEqual(
     canHeadAccessApplication(maleSecHead, makeApplication({ status: 'pending', gender: 'male', application_type: 'security' })),
     { scopeMatch: true, editable: true }
   );
-  // Stage 2 Lock: accepted/rejected/waitlisted are locked for Heads
-  assert.deepEqual(
-    canHeadAccessApplication(maleSecHead, makeApplication({ status: 'accepted', gender: 'male', application_type: 'security' })),
-    { scopeMatch: true, editable: false }
-  );
-  // Cross-gender & cross-department denied
   assert.deepEqual(
     canHeadAccessApplication(maleSecHead, makeApplication({ status: 'pending', gender: 'female', application_type: 'security' })),
-    { scopeMatch: false, editable: false }
+    { scopeMatch: true, editable: true }
   );
+  assert.deepEqual(
+    canHeadAccessApplication(femaleSecHead, makeApplication({ status: 'pending', gender: 'male', application_type: 'security' })),
+    { scopeMatch: true, editable: true }
+  );
+  // Stage 2 Lock: accepted/rejected/waitlisted are locked (read-only) for Heads
+  assert.deepEqual(
+    canHeadAccessApplication(maleSecHead, makeApplication({ status: 'accepted', gender: 'female', application_type: 'security' })),
+    { scopeMatch: true, editable: false }
+  );
+  // Cross-department access stays strictly denied
   assert.deepEqual(
     canHeadAccessApplication(maleSecHead, makeApplication({ status: 'pending', gender: 'male', application_type: 'volunteers' })),
     { scopeMatch: false, editable: false }
   );
+  assert.deepEqual(
+    canHeadAccessApplication(maleSecHead, makeApplication({ status: 'pending', gender: 'male', application_type: 'press', department_slug: 'media_press' })),
+    { scopeMatch: false, editable: false }
+  );
 
-  // Media vs Press sub-scope isolation
-  const femaleMediaOnlyHead = makeUser({
+  // Merged Media & Press: Press Heads and Media Heads both see Media + Press across both genders
+  const malePressHead = makeUser({
+    role: 'department_head',
+    department_slug: 'media_press',
+    title: 'Press Head',
+    gender: 'male',
+  });
+  const femaleMediaHead = makeUser({
     role: 'department_head',
     department_slug: 'media_press',
     title: 'Media Head (Girls)',
     gender: 'female',
   });
-  assert.deepEqual(
-    canHeadAccessApplication(femaleMediaOnlyHead, makeApplication({ application_type: 'media', department_slug: 'media_press', gender: 'female', status: 'received' })),
-    { scopeMatch: true, editable: true }
-  );
-  assert.deepEqual(
-    canHeadAccessApplication(femaleMediaOnlyHead, makeApplication({ application_type: 'press', department_slug: 'media_press', gender: 'female', status: 'received' })),
-    { scopeMatch: false, editable: false }
-  );
+  const legacyPressSlugHead = makeUser({
+    role: 'department_head',
+    department_slug: 'press',
+    title: 'Press Head',
+    gender: 'female',
+  });
+
+  for (const head of [malePressHead, femaleMediaHead, legacyPressSlugHead]) {
+    assert.deepEqual(
+      canHeadAccessApplication(head, makeApplication({ application_type: 'media', department_slug: 'media_press', gender: 'female', status: 'received' })),
+      { scopeMatch: true, editable: true }
+    );
+    assert.deepEqual(
+      canHeadAccessApplication(head, makeApplication({ application_type: 'media', department_slug: 'media_press', gender: 'male', status: 'pending' })),
+      { scopeMatch: true, editable: true }
+    );
+    assert.deepEqual(
+      canHeadAccessApplication(head, makeApplication({ application_type: 'press', department_slug: 'media_press', gender: 'female', status: 'received' })),
+      { scopeMatch: true, editable: true }
+    );
+    assert.deepEqual(
+      canHeadAccessApplication(head, makeApplication({ application_type: 'press', department_slug: 'media_press', gender: 'male', status: 'pending' })),
+      { scopeMatch: true, editable: true }
+    );
+    // Legacy row with generic application_type under media_press
+    assert.deepEqual(
+      canHeadAccessApplication(head, makeApplication({ application_type: 'staff' as unknown as 'media', department_slug: 'media_press', gender: 'male', status: 'pending' })),
+      { scopeMatch: true, editable: true }
+    );
+    // Still blocked from other departments & delegate/chair
+    assert.deepEqual(
+      canHeadAccessApplication(head, makeApplication({ application_type: 'security', department_slug: 'security', gender: 'male', status: 'pending' })),
+      { scopeMatch: false, editable: false }
+    );
+    assert.deepEqual(
+      canHeadAccessApplication(head, makeApplication({ application_type: 'delegate', department_slug: 'dcc', gender: 'female', status: 'pending' })),
+      { scopeMatch: false, editable: false }
+    );
+  }
 });
 
 test('redactApplicationForHead strips medical by default, preserves when authorized, and formats Not provided fallback', () => {

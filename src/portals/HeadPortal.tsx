@@ -185,7 +185,7 @@ export const HeadPortal: React.FC = () => {
       {!isCoHead && activeTab === 'overview' && (
         <div className="space-y-6">
           <PortalPageHeader
-            kicker={`${brief.kicker} · Scoped to ${deptSlug}${effectiveActor?.gender ? ` (${effectiveActor.gender})` : ''}`}
+            kicker={`${brief.kicker} · Department: ${deptSlug}`}
             title={
               effectiveActor?.department_name ||
               brief.kicker
@@ -195,11 +195,11 @@ export const HeadPortal: React.FC = () => {
 
           <MetricLedger
             items={[
-              { label: 'Scoped Queue', value: apps.length, accent: 'gold', detail: isHr ? 'Secretariat-accepted roster' : 'Records within active scope' },
+              { label: 'Department Queue', value: apps.length, accent: 'gold', detail: isHr ? 'Secretariat-accepted roster' : deptSlug === 'media_press' ? 'Media & Press applications combined' : 'All applicants in department' },
               canViewMedical
                 ? { label: 'Departmental Medical Access', value: 'Scoped', accent: 'gold', detail: 'Read-only within department scope' }
                 : { label: 'Confidential Medical Isolation', value: 'Active', accent: 'green', detail: 'Medical fields stripped server-side' },
-              { label: 'Division Binding', value: effectiveActor?.gender ? `${effectiveActor.gender} division` : 'Unified', accent: 'default', detail: `Department: ${deptSlug}` },
+              { label: 'Applicant Visibility', value: 'All Genders', accent: 'default', detail: `Department: ${deptSlug}` },
             ]}
           />
 
@@ -232,8 +232,12 @@ export const HeadPortal: React.FC = () => {
         <div className="space-y-6">
           <PortalPageHeader
             kicker="Stage 1 Departmental Screening"
-            title="Pending Applicant Screening"
-            subtitle="Showing applications within your department and section scope only. Medical disclosures are read-only; final admission decisions remain with Secretariat Admins."
+            title={deptSlug === 'media_press' ? 'Media & Press Applicant Screening' : 'Department Applicant Screening'}
+            subtitle={
+              deptSlug === 'media_press'
+                ? 'Showing both Media and Press applications across male and female applicants. Medical disclosures are read-only; final admission decisions remain with Secretariat Admins.'
+                : 'Showing all applications in your department across male and female applicants. Medical disclosures are read-only; final admission decisions remain with Secretariat Admins.'
+            }
           />
 
           <div className="flex flex-wrap gap-2 border-b border-[#263D59]/50 pb-3">
@@ -258,7 +262,7 @@ export const HeadPortal: React.FC = () => {
           ) : headFilteredApps.length === 0 ? (
             <EmptyState
               title={`No ${applicantStatusTab} Applicants`}
-              description={`There are currently no ${applicantStatusTab} applications in your department and section.`}
+              description={`There are currently no ${applicantStatusTab} applications in your department.`}
             />
           ) : (
             <div className="divide-y divide-[#263D59]/60 border border-[#263D59]/65 bg-[#050E1C]/85">

@@ -272,19 +272,17 @@ departmentsRouter.get('/roster', async (req: AuthenticatedRequest, res, next) =>
          FROM applications
          WHERE status = 'accepted'
            AND (application_type = ANY($1::text[]) OR department_slug = ANY($1::text[]))
-           AND ($2::text IS NULL OR gender = $2)
          ORDER BY applicant_name ASC`,
-        [deptFilter, scope.section]
+        [deptFilter]
       ),
       pool.query(
         `SELECT user_id AS id, full_name AS name, email, role, eb_rank, department_slug, COALESCE(gender, division) AS section, phone, title
          FROM profiles
          WHERE is_active = true
-           AND department_slug = $1
-           AND ($2::text IS NULL OR COALESCE(gender, division) = $2)
+           AND department_slug = ANY($1::text[])
            AND role IN ('executive_board', 'staff', 'department_head')
          ORDER BY full_name ASC`,
-        [scope.dept, scope.section]
+        [deptFilter]
       ),
     ]);
 
