@@ -184,6 +184,31 @@ test('rejected, unreadable, and duplicate uploads score 0 while verified gets a 
   const stemResult = evaluateApplicantExperience(stemDupApp);
   assert.equal(stemResult.countedCertCount, 1);
   assert.equal(stemResult.duplicateCertCount, 1);
+
+  // Camera/numbered filenames must never collide as duplicates
+  const cameraApp = makeApp({
+    id: 'camera-uploads',
+    attachments: [
+      makeAttachment('i1', 'IMG_9260.jpeg'),
+      makeAttachment('i2', 'IMG_9022.jpeg'),
+      makeAttachment('i3', 'IMG_9019.jpeg'),
+      makeAttachment('i4', 'IMG_8965.jpeg'),
+      makeAttachment('i5', 'IMG_8964.png'),
+    ],
+    certificate_reviews: [],
+  });
+  const cameraResult = evaluateApplicantExperience(cameraApp);
+  assert.equal(cameraResult.countedCertCount, 5);
+  assert.equal(cameraResult.totalUploadedCertCount, 5);
+  assert.equal(cameraResult.duplicateCertCount, 0);
+  assert.ok(
+    cameraResult.rankingReasons.every((r) => !/duplicate/i.test(r)),
+    'rankingReasons should not mention duplicates'
+  );
+  assert.ok(
+    !/duplicate/i.test(cameraResult.experienceSummary),
+    'experienceSummary should not mention duplicates'
+  );
 });
 
 test('local binary header checker accepts real PDF/PNG/JPEG and rejects empty or fake files', () => {

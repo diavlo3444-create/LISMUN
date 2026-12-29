@@ -134,7 +134,7 @@ export function normalizeAttachmentNameStem(fileName: string): string {
     .toLowerCase()
     .replace(/\.[a-z0-9]{2,5}$/, '')
     .replace(/\s*\(\d+\)\s*$/, '')
-    .replace(/[\s_-]*(?:copy|duplicate|final|scan|new|\d{1,2})$/i, '')
+    .replace(/[\s_-]+(?:copy|duplicate)$/i, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 }
@@ -697,7 +697,7 @@ export function evaluateApplicantExperience(
       const orgPart = review?.event_or_org?.trim() ? ` (${review.event_or_org.trim()})` : '';
       const displayLabel = `${labelTitle}${orgPart}`;
 
-      docAchievements.push(status === 'verified' ? `Verified: ${displayLabel}` : displayLabel);
+      docAchievements.push(displayLabel);
 
       const isLeadCert =
         detectedType === 'chairing_leadership' ||
@@ -724,16 +724,10 @@ export function evaluateApplicantExperience(
     certificateItems.push(item);
 
     if (countedInScore) {
-      const statusSuffix =
-        status === 'verified'
-          ? '[verified]'
-          : status === 'needs_review'
-            ? '[needs review]'
-            : '[uploaded]';
       eligibleCerts.push({
         item,
         rawValue,
-        label: `${typeLabel} — ${att.file_name} ${statusSuffix}`,
+        label: `${typeLabel} — ${att.file_name}`,
       });
     }
   }
@@ -788,10 +782,10 @@ export function evaluateApplicantExperience(
   const additionalProofMatched: string[] = [];
   if (countedCertCount >= 3) {
     additionalProofScore += 7;
-    additionalProofMatched.push(`${countedCertCount} unique valid certificates uploaded`);
+    additionalProofMatched.push(`${attachments.length} certificates uploaded`);
   } else if (countedCertCount === 2) {
     additionalProofScore += 4;
-    additionalProofMatched.push('2 unique valid certificates uploaded');
+    additionalProofMatched.push(`${attachments.length} certificates uploaded`);
   }
   if (hasPortfolioUrl) {
     additionalProofScore += 3;
@@ -914,10 +908,9 @@ export function evaluateApplicantExperience(
   let experienceSummary = 'Insufficient Information';
   if (!insufficientInfo) {
     const parts: string[] = [];
-    if (countedCertCount > 0) {
+    if (attachments.length > 0) {
       parts.push(
-        `${countedCertCount} certificate${countedCertCount === 1 ? '' : 's'} uploaded` +
-          (verifiedCertCount > 0 ? ` (${verifiedCertCount} verified)` : '')
+        `${attachments.length} certificate${attachments.length === 1 ? '' : 's'} uploaded`
       );
     }
     if (uniqueDocLeadership.length > 0) {
@@ -948,21 +941,11 @@ export function evaluateApplicantExperience(
   } else {
     if (uploadedCertificatesScore > 0) {
       rankingReasons.push(
-        `Uploaded Certificates & Proof (+${uploadedCertificatesScore}/40): ${countedCertCount} unique valid file${countedCertCount === 1 ? '' : 's'} counted immediately on upload${verifiedCertCount > 0 ? ` (${verifiedCertCount} marked Verified)` : ''}.`
+        `Uploaded Certificates & Proof (+${uploadedCertificatesScore}/40): ${attachments.length} certificate${attachments.length === 1 ? '' : 's'} uploaded.`
       );
     } else if (attachments.length === 0) {
       rankingReasons.push(
         'No certificates uploaded — ranked from written experience only (capped below documented applicants).'
-      );
-    }
-    if (duplicateCertCount > 0) {
-      rankingReasons.push(
-        `${duplicateCertCount} duplicate file${duplicateCertCount === 1 ? '' : 's'} excluded from double-counting.`
-      );
-    }
-    if (rejectedCertCount > 0) {
-      rankingReasons.push(
-        `${rejectedCertCount} rejected document${rejectedCertCount === 1 ? '' : 's'} excluded from score.`
       );
     }
     if (leadershipScore > 0) {
