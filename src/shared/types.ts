@@ -170,6 +170,51 @@ export interface ApplicationAttachmentRef {
   uploaded_at: string;
 }
 
+export type CertificateReviewStatus = 'unverified' | 'verified' | 'rejected' | 'needs_review';
+export type CertificateAnalysisStatus = 'pending' | 'analyzed' | 'unreadable' | 'failed';
+export type CertificateDepartmentRelevance = 'high' | 'medium' | 'low' | 'none';
+export type CertificateType =
+  | 'mun_participation'
+  | 'best_delegate'
+  | 'outstanding_delegate'
+  | 'honorable_mention'
+  | 'chairing_leadership'
+  | 'conference_participation'
+  | 'training_workshop'
+  | 'extracurricular'
+  | 'supporting_document'
+  | 'other'
+  | 'unreadable';
+
+export interface CertificateReviewRecord {
+  id: string;
+  application_id: string;
+  storage_key: string;
+  file_name: string;
+  content_sha256: string | null;
+  review_status: CertificateReviewStatus;
+  analysis_status: CertificateAnalysisStatus;
+  certificate_type: CertificateType | null;
+  event_or_org: string | null;
+  achievement_or_position: string | null;
+  event_date: string | null;
+  department_relevance: CertificateDepartmentRelevance | null;
+  relevance_reason: string | null;
+  authenticity_indicators: string[];
+  flags: string[];
+  extracted_summary: string | null;
+  is_duplicate: boolean;
+  duplicate_of_storage_key: string | null;
+  reviewer_notes: string | null;
+  reviewed_by: string | null;
+  reviewed_by_name: string | null;
+  reviewed_at: string | null;
+  analyzed_at: string | null;
+  analysis_error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ConferenceApplication {
   id: string;
   application_code: string;
@@ -196,6 +241,7 @@ export interface ConferenceApplication {
   statement: string | null;
   answers: Record<string, unknown>;
   attachments: ApplicationAttachmentRef[];
+  certificate_reviews?: CertificateReviewRecord[];
   status: ApplicationStatus;
   head_recommendation: HeadRecommendation;
   head_notes: string | null;

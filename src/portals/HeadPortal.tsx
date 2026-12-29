@@ -467,6 +467,7 @@ export const HeadPortal: React.FC = () => {
           isAdmin={false}
           deptSlug={deptSlug}
           canViewMedical={canViewMedical}
+          canReviewCertificates={!isCoHead && !isHr}
           onRefresh={loadApps}
           onSilentRefresh={refreshAppsSilent}
         />

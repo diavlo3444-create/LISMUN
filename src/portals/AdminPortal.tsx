@@ -885,6 +885,7 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
               canViewMedical={
                 isSuper || hasPermission(effectiveActor, 'applications.view_confidential', departments)
               }
+              canReviewCertificates={true}
               onRefresh={loadAll}
               onSilentRefresh={refreshAppsSilent}
               onOpenFullReview={(app) => setSelectedApp(app)}

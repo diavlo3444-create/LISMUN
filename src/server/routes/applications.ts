@@ -20,8 +20,15 @@ import {
   redactApplicationForHead,
   validateSpoofRequest,
 } from '../../shared/permissions.ts';
+import {
+  analyzeApplicationCertificates,
+  computeFileSha256,
+  normalizeReviewRow,
+} from '../services/certificateAnalysis.ts';
 import type {
   ApplicationStatus,
+  CertificateReviewRecord,
+  CertificateReviewStatus,
   ConferenceApplication,
   HeadRecommendation,
 } from '../../shared/types.ts';
@@ -141,18 +148,40 @@ applicationsRouter.get('/', async (req: AuthenticatedRequest, res, next) => {
       return { ...rest, answers: safeAnswers };
     };
 
+    const attachCertificateReviews = async (
+      rows: ConferenceApplication[]
+    ): Promise<ConferenceApplication[]> => {
+      if (rows.length === 0) return rows;
+      const appIds = rows.map((r) => r.id);
+      const revRes = await pool.query<Record<string, unknown>>(
+        `SELECT * FROM application_certificate_reviews
+         WHERE application_id = ANY($1::uuid[])
+         ORDER BY created_at ASC`,
+        [appIds]
+      );
+      const byApp = new Map<string, CertificateReviewRecord[]>();
+      for (const raw of revRes.rows) {
+        const rec = normalizeReviewRow(raw);
+        const list = byApp.get(rec.application_id) || [];
+        list.push(rec);
+        byApp.set(rec.application_id, list);
+      }
+      return rows.map((row) => ({
+        ...row,
+        certificate_reviews: byApp.get(row.id) || [],
+      }));
+    };
+
     const allRows = rowsRes.rows;
 
     // 1. Admin / Super Admin (except when impersonating via Test Mode, because effectiveActor becomes department_head!)
     if (isGlobalAdmin) {
       const adminRows = includeMedical ? allRows : allRows.map(stripAllMedical);
-      if (scopeMode === 'recommended') {
-        res.json({
-          applications: adminRows.filter((a) => Boolean(a.head_recommendation)),
-        });
-        return;
-      }
-      res.json({ applications: adminRows });
+      const filtered =
+        scopeMode === 'recommended'
+          ? adminRows.filter((a) => Boolean(a.head_recommendation))
+          : adminRows;
+      res.json({ applications: await attachCertificateReviews(filtered) });
       return;
     }
 
@@ -167,7 +196,7 @@ applicationsRouter.get('/', async (req: AuthenticatedRequest, res, next) => {
                 ['accepted', 'rejected', 'waitlisted'].includes(a.status)
               )
       ).map(stripAllMedical);
-      res.json({ applications: hrRows });
+      res.json({ applications: await attachCertificateReviews(hrRows) });
       return;
     }
 
@@ -179,7 +208,7 @@ applicationsRouter.get('/', async (req: AuthenticatedRequest, res, next) => {
       const dccRows = allRows
         .filter((a) => a.application_type === 'delegate' || a.application_type === 'chair')
         .map((a) => (canViewHeadMedical ? a : stripAllMedical(a)));
-      res.json({ applications: dccRows });
+      res.json({ applications: await attachCertificateReviews(dccRows) });
       return;
     }
 
@@ -189,7 +218,7 @@ applicationsRouter.get('/', async (req: AuthenticatedRequest, res, next) => {
       const visible = allRows
         .filter((a) => canHeadAccessApplication(actor, a).scopeMatch)
         .map((a) => redactApplicationForHead(a, { includeMedical: canViewHeadMedical }));
-      res.json({ applications: visible });
+      res.json({ applications: await attachCertificateReviews(visible) });
       return;
     }
 
@@ -357,11 +386,239 @@ applicationsRouter.get('/:id/attachment', async (req: AuthenticatedRequest, res,
       return;
     }
 
+    const safeDownloadName = String(fileRow.file_name || 'attachment')
+      .replace(/[\r\n"]/g, '_')
+      .slice(0, 120);
     res.setHeader('Content-Type', fileRow.mime_type || 'application/octet-stream');
-    res.setHeader('Content-Disposition', `inline; filename="${fileRow.file_name}"`);
+    res.setHeader('Content-Disposition', `inline; filename="${safeDownloadName}"`);
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.send(fileRow.content);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/applications/:id/certificates/analyze (Inspect actual uploaded certificate files in storage)
+applicationsRouter.post('/:id/certificates/analyze', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const actor = req.effectiveActor!;
+    const isAdmin = actor.role === 'super_admin' || actor.role === 'admin';
+    const isCoHead = actor.eb_rank === 'co_head';
+    const pool = getPool();
+
+    const appRow = (
+      await pool.query<ConferenceApplication>(
+        `SELECT * FROM applications WHERE id = $1 LIMIT 1`,
+        [req.params.id]
+      )
+    ).rows[0];
+    if (!appRow) {
+      res.status(404).json({ error: 'NOT_FOUND', message: 'Application not found.' });
+      return;
+    }
+
+    const isCouncilTrack =
+      appRow.application_type === 'delegate' || appRow.application_type === 'chair';
+    const headScoped = isEbHeadActor(actor) && canHeadAccessApplication(actor, appRow).scopeMatch;
+    const dccScoped = isDccActor(actor, req.departments) && isCouncilTrack;
+
+    if (!isAdmin && (!headScoped && !dccScoped || isCoHead)) {
+      res.status(403).json({
+        error: 'FORBIDDEN',
+        message: isCoHead
+          ? 'Co-Heads have read-only access to certificate analysis.'
+          : 'You do not have permission to analyze certificates for this application.',
+      });
+      return;
+    }
+
+    const attachments = Array.isArray(appRow.attachments) ? appRow.attachments : [];
+    const targetStorageKey = req.body?.storage_key
+      ? String(req.body.storage_key).trim()
+      : null;
+
+    if (targetStorageKey && !attachments.some((a) => a.storage_key === targetStorageKey)) {
+      res.status(404).json({
+        error: 'ATTACHMENT_NOT_FOUND',
+        message: 'Specified attachment is not linked to this application.',
+      });
+      return;
+    }
+
+    if (attachments.length === 0) {
+      res.json({ ok: true, certificate_reviews: [] });
+      return;
+    }
+
+    const reviews = await analyzeApplicationCertificates({
+      pool,
+      applicationId: appRow.id,
+      applicationType: appRow.application_type,
+      applicantName: appRow.applicant_name,
+      attachments,
+      targetStorageKey,
+    });
+
+    res.json({ ok: true, certificate_reviews: reviews });
+  } catch (err) {
+    const typed = err as Error & { statusCode?: number; code?: string; status?: number };
+    const statusCode = typed.statusCode || typed.status;
+    if (statusCode === 503 || statusCode === 429 || statusCode === 403 || statusCode === 400) {
+      res.status(statusCode).json({
+        error: typed.code || 'ANALYSIS_ERROR',
+        message:
+          statusCode === 429
+            ? 'Document analysis quota reached. Please try again shortly or check your API key billing tier in Settings > Secrets.'
+            : typed.message || 'Unable to analyze uploaded certificate.',
+      });
+      return;
+    }
+    next(err);
+  }
+});
+
+// PATCH /api/applications/:id/certificates/review (Mark an uploaded certificate Verified / Rejected / Needs Review)
+applicationsRouter.patch('/:id/certificates/review', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const actor = req.effectiveActor!;
+    const isAdmin = actor.role === 'super_admin' || actor.role === 'admin';
+    const isCoHead = actor.eb_rank === 'co_head';
+    const storageKey = String(req.body?.storage_key ?? '').trim();
+    const reviewStatus = String(req.body?.review_status ?? '').trim() as CertificateReviewStatus;
+    const reviewerNotes =
+      req.body?.reviewer_notes !== undefined
+        ? String(req.body.reviewer_notes).trim().slice(0, 1000)
+        : undefined;
+
+    if (!storageKey) {
+      res.status(400).json({ error: 'MISSING_KEY', message: 'storage_key is required.' });
+      return;
+    }
+    if (!['verified', 'rejected', 'needs_review', 'unverified'].includes(reviewStatus)) {
+      res.status(400).json({
+        error: 'INVALID_REVIEW_STATUS',
+        message: 'review_status must be verified, rejected, needs_review, or unverified.',
+      });
+      return;
+    }
+
+    const pool = getPool();
+    const appRow = (
+      await pool.query<ConferenceApplication>(
+        `SELECT * FROM applications WHERE id = $1 LIMIT 1`,
+        [req.params.id]
+      )
+    ).rows[0];
+    if (!appRow) {
+      res.status(404).json({ error: 'NOT_FOUND', message: 'Application not found.' });
+      return;
+    }
+
+    const isCouncilTrack =
+      appRow.application_type === 'delegate' || appRow.application_type === 'chair';
+    const headScoped = isEbHeadActor(actor) && canHeadAccessApplication(actor, appRow).scopeMatch;
+    const dccScoped = isDccActor(actor, req.departments) && isCouncilTrack;
+
+    if (!isAdmin && (!headScoped && !dccScoped || isCoHead)) {
+      res.status(403).json({
+        error: 'FORBIDDEN',
+        message: isCoHead
+          ? 'Co-Heads cannot change certificate verification status.'
+          : 'You do not have permission to review certificates for this application.',
+      });
+      return;
+    }
+
+    const attachments = Array.isArray(appRow.attachments) ? appRow.attachments : [];
+    const targetAttachment = attachments.find((a) => a.storage_key === storageKey);
+    if (!targetAttachment) {
+      res.status(404).json({
+        error: 'ATTACHMENT_NOT_FOUND',
+        message: 'Specified attachment is not linked to this application.',
+      });
+      return;
+    }
+
+    // Ensure content SHA-256 and same-app duplicate detection are populated even if AI scan wasn't run yet.
+    const fileRes = await pool.query<{ content: Buffer; file_name: string }>(
+      `SELECT content, file_name FROM application_files WHERE storage_key = $1 LIMIT 1`,
+      [storageKey]
+    );
+    const sha256 =
+      fileRes.rows[0]?.content && fileRes.rows[0].content.length > 0
+        ? computeFileSha256(fileRes.rows[0].content)
+        : null;
+    const fileName = fileRes.rows[0]?.file_name || targetAttachment.file_name;
+
+    let isDuplicate = false;
+    let duplicateOfKey: string | null = null;
+    if (sha256) {
+      const dupRes = await pool.query<{ storage_key: string }>(
+        `SELECT storage_key FROM application_certificate_reviews
+         WHERE application_id = $1 AND content_sha256 = $2 AND storage_key <> $3
+         ORDER BY created_at ASC
+         LIMIT 1`,
+        [appRow.id, sha256, storageKey]
+      );
+      if (dupRes.rows[0]) {
+        isDuplicate = true;
+        duplicateOfKey = dupRes.rows[0].storage_key;
+      }
+    }
+
+    const reviewerName = cleanDecisionMakerName(actor.full_name) || actor.email;
+    const isReset = reviewStatus === 'unverified';
+
+    const upRes = await pool.query<Record<string, unknown>>(
+      `INSERT INTO application_certificate_reviews (
+        application_id, storage_key, file_name, content_sha256, review_status,
+        is_duplicate, duplicate_of_storage_key, flags,
+        reviewer_notes, reviewed_by, reviewed_by_name, reviewed_at, updated_at
+      ) VALUES (
+        $1, $2, $3, $4, $5,
+        $6, $7, $8::jsonb,
+        $9, $10, $11, CASE WHEN $12::boolean THEN NULL ELSE now() END, now()
+      )
+      ON CONFLICT (application_id, storage_key) DO UPDATE SET
+        file_name = EXCLUDED.file_name,
+        content_sha256 = COALESCE(application_certificate_reviews.content_sha256, EXCLUDED.content_sha256),
+        review_status = EXCLUDED.review_status,
+        is_duplicate = CASE WHEN EXCLUDED.is_duplicate THEN true ELSE application_certificate_reviews.is_duplicate END,
+        duplicate_of_storage_key = COALESCE(application_certificate_reviews.duplicate_of_storage_key, EXCLUDED.duplicate_of_storage_key),
+        reviewer_notes = CASE WHEN $13::boolean THEN EXCLUDED.reviewer_notes ELSE application_certificate_reviews.reviewer_notes END,
+        reviewed_by = CASE WHEN $12::boolean THEN NULL ELSE EXCLUDED.reviewed_by END,
+        reviewed_by_name = CASE WHEN $12::boolean THEN NULL ELSE EXCLUDED.reviewed_by_name END,
+        reviewed_at = CASE WHEN $12::boolean THEN NULL ELSE now() END,
+        updated_at = now()
+      RETURNING *`,
+      [
+        appRow.id,
+        storageKey,
+        fileName,
+        sha256,
+        reviewStatus,
+        isDuplicate,
+        duplicateOfKey,
+        JSON.stringify(isDuplicate ? ['duplicate_content'] : []),
+        reviewerNotes ?? null,
+        isReset ? null : actor.user_id,
+        isReset ? null : reviewerName,
+        isReset,
+        reviewerNotes !== undefined,
+      ]
+    );
+
+    const allRes = await pool.query<Record<string, unknown>>(
+      `SELECT * FROM application_certificate_reviews WHERE application_id = $1 ORDER BY created_at ASC`,
+      [appRow.id]
+    );
+
+    res.json({
+      ok: true,
+      certificate_review: normalizeReviewRow(upRes.rows[0]),
+      certificate_reviews: allRes.rows.map(normalizeReviewRow),
+    });
   } catch (err) {
     next(err);
   }
