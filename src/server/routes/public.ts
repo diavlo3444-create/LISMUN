@@ -6,6 +6,7 @@ import {
   signHmacPayload,
   verifyHmacPayload,
 } from '../services/crypto.ts';
+import { inspectStoredCertificateFiles } from '../services/certificateAnalysis.ts';
 import {
   attachAuthOptional,
   requireDbMiddleware,
@@ -571,6 +572,17 @@ publicRouter.post('/applications/team', requireDbMiddleware, async (req, res, ne
       return;
     }
 
+    if (attachments.length > 0) {
+      await inspectStoredCertificateFiles({
+        pool: getPool(),
+        applicationId: inserted.application.id,
+        applicationType: track as 'press' | 'volunteers' | 'security',
+        attachments,
+      }).catch(() => {
+        // Non-blocking: ranking still evaluates attachments directly from filename metadata.
+      });
+    }
+
     res.status(201).json({
       ok: true,
       application: inserted.application,
@@ -818,6 +830,17 @@ publicRouter.post('/applications/chair', requireDbMiddleware, async (req, res, n
         ]
       )
     ).rows[0];
+
+    if (attachments.length > 0) {
+      await inspectStoredCertificateFiles({
+        pool: getPool(),
+        applicationId: inserted.id,
+        applicationType: 'chair',
+        attachments,
+      }).catch(() => {
+        // Non-blocking: ranking still evaluates attachments directly from filename metadata.
+      });
+    }
 
     res.status(201).json({ ok: true, application: inserted, application_code: inserted.application_code });
   } catch (err) {

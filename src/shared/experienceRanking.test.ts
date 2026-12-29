@@ -4,6 +4,7 @@ import {
   evaluateApplicantExperience,
   rankApplicationsByExperience,
 } from './experienceRanking';
+import { hasValidFileSignature } from '../server/services/certificateAnalysis';
 import type {
   ApplicationAttachmentRef,
   CertificateReviewRecord,
@@ -34,22 +35,22 @@ function makeReview(
     content_sha256: overrides.content_sha256 ?? `sha-${att.id}`,
     review_status: overrides.review_status ?? 'unverified',
     analysis_status: overrides.analysis_status ?? 'analyzed',
-    certificate_type: overrides.certificate_type ?? 'mun_participation',
-    event_or_org: overrides.event_or_org ?? 'LISMUN 2025',
-    achievement_or_position: overrides.achievement_or_position ?? 'Delegate',
-    event_date: overrides.event_date ?? '2025-11',
-    department_relevance: overrides.department_relevance ?? 'high',
-    relevance_reason: overrides.relevance_reason ?? 'Directly relevant MUN experience.',
-    authenticity_indicators: overrides.authenticity_indicators ?? ['Official seal', 'Signature'],
+    certificate_type: overrides.certificate_type ?? null,
+    event_or_org: overrides.event_or_org ?? null,
+    achievement_or_position: overrides.achievement_or_position ?? null,
+    event_date: overrides.event_date ?? null,
+    department_relevance: overrides.department_relevance ?? null,
+    relevance_reason: overrides.relevance_reason ?? null,
+    authenticity_indicators: overrides.authenticity_indicators ?? [],
     flags: overrides.flags ?? [],
-    extracted_summary: overrides.extracted_summary ?? 'Certificate of participation.',
+    extracted_summary: overrides.extracted_summary ?? null,
     is_duplicate: overrides.is_duplicate ?? false,
     duplicate_of_storage_key: overrides.duplicate_of_storage_key ?? null,
     reviewer_notes: overrides.reviewer_notes ?? null,
     reviewed_by: overrides.reviewed_by ?? null,
     reviewed_by_name: overrides.reviewed_by_name ?? null,
     reviewed_at: overrides.reviewed_at ?? null,
-    analyzed_at: overrides.analyzed_at ?? '2026-12-02T10:00:00.000Z',
+    analyzed_at: overrides.analyzed_at ?? null,
     analysis_error: overrides.analysis_error ?? null,
     created_at: overrides.created_at ?? '2026-12-02T10:00:00.000Z',
     updated_at: overrides.updated_at ?? '2026-12-02T10:00:00.000Z',
@@ -106,257 +107,97 @@ function makeApp(overrides: Partial<ConferenceApplication> = {}): ConferenceAppl
   };
 }
 
-test('verified relevant MUN and leadership certificates strictly outrank strong self-reported-only applications', () => {
-  const selfReportedOnly = makeApp({
-    id: 'self-only',
-    application_code: 'LM-SELF',
-    applicant_name: 'Self Reported',
+test('uploaded certificates count immediately on submission without AI or manual verification', () => {
+  const textOnly = makeApp({
+    id: 'text-only',
+    application_code: 'LM-TEXT',
     experience:
-      'Secretary General, 6 MUNs, Best Delegate, Head of Security, crowd control, First Aid certified for 3 years, student council president.',
+      'Secretary General, 6 MUNs, Best Delegate, Head of Security, crowd control, First Aid certified for 3 years.',
   });
 
-  const c1 = makeAttachment('c1', 'best-delegate.pdf');
-  const c2 = makeAttachment('c2', 'head-of-security.pdf');
-  const c3 = makeAttachment('c3', 'first-aid-workshop.pdf');
+  const c1 = makeAttachment('c1', 'best-delegate-cairo-mun.pdf');
+  const c2 = makeAttachment('c2', 'head-of-security-lismun.pdf');
+  const c3 = makeAttachment('c3', 'first-aid-certificate.pdf');
 
-  const verifiedProven = makeApp({
-    id: 'verified-proven',
-    application_code: 'LM-VER',
-    applicant_name: 'Verified Proven',
+  // ZERO certificate_reviews rows — straight after applicant hits submit!
+  const withUploads = makeApp({
+    id: 'with-uploads',
+    application_code: 'LM-UPLOADS',
     experience: '2 MUNs and security team.',
     attachments: [c1, c2, c3],
-    certificate_reviews: [
-      makeReview('verified-proven', c1, {
-        review_status: 'verified',
-        certificate_type: 'best_delegate',
-        event_or_org: 'Cairo MUN 2025',
-        achievement_or_position: 'Best Delegate',
-        event_date: '2025-10',
-        department_relevance: 'high',
-      }),
-      makeReview('verified-proven', c2, {
-        review_status: 'verified',
-        certificate_type: 'chairing_leadership',
-        event_or_org: 'LIS MUN 2025',
-        achievement_or_position: 'Head of Security',
-        event_date: '2025-12',
-        department_relevance: 'high',
-      }),
-      makeReview('verified-proven', c3, {
-        review_status: 'verified',
-        certificate_type: 'training_workshop',
-        event_or_org: 'Red Crescent',
-        achievement_or_position: 'First Aid & CPR Certificate',
-        event_date: '2025-08',
-        department_relevance: 'high',
-      }),
-    ],
+    certificate_reviews: [],
   });
 
-  const ranked = rankApplicationsByExperience([selfReportedOnly, verifiedProven]);
-  assert.equal(ranked[0].application.id, 'verified-proven');
-  assert.equal(ranked[1].application.id, 'self-only');
-  assert.equal(ranked[0].verifiedCertCount, 3);
-  assert.equal(ranked[1].verifiedCertCount, 0);
-  assert.ok(ranked[0].totalScore >= 65, `Expected verified applicant >= 65, got ${ranked[0].totalScore}`);
-  assert.ok(ranked[1].totalScore <= 37, `Expected self-reported-only <= 37, got ${ranked[1].totalScore}`);
-  assert.ok(ranked[0].breakdown.verifiedCertificates.score >= 30);
-  assert.ok(ranked[0].verifiedLeadershipPositions.length > 0);
+  const ranked = rankApplicationsByExperience([textOnly, withUploads]);
+  assert.equal(ranked[0].application.id, 'with-uploads');
+  assert.equal(ranked[1].application.id, 'text-only');
+  assert.equal(ranked[0].countedCertCount, 3);
+  assert.ok(ranked[0].totalScore >= 65, `Expected instant upload score >= 65, got ${ranked[0].totalScore}`);
+  assert.ok(ranked[1].totalScore <= 37, `Expected text-only score <= 37, got ${ranked[1].totalScore}`);
+  assert.ok(ranked[0].leadershipPositions.length > 0);
 });
 
-test('unverified, needs_review, and rejected certificates do not earn verified evidence points', () => {
-  const u1 = makeAttachment('u1', 'unverified-best-del.pdf');
-  const n1 = makeAttachment('n1', 'needs-review.pdf');
-  const r1 = makeAttachment('r1', 'rejected-fake.pdf');
+test('rejected, unreadable, and duplicate uploads score 0 while verified gets a small bonus', () => {
+  const orig = makeAttachment('o1', 'lismun-chair-certificate.pdf');
+  const dupHash = makeAttachment('d1', 'renamed-copy.pdf');
+  const dupStem = makeAttachment('d2', 'lismun-chair-certificate (1).pdf');
+  const rej = makeAttachment('r1', 'best-delegate-rejected.pdf');
+  const bad = makeAttachment('b1', 'broken-file.pdf');
 
   const app = makeApp({
-    id: 'pending-certs',
-    experience: 'None',
-    attachments: [u1, n1, r1],
+    id: 'mixed',
+    attachments: [orig, dupHash, rej, bad],
     certificate_reviews: [
-      makeReview('pending-certs', u1, {
+      makeReview('mixed', orig, {
+        content_sha256: 'hash-same',
+        review_status: 'verified',
+      }),
+      makeReview('mixed', dupHash, {
+        content_sha256: 'hash-same',
         review_status: 'unverified',
-        certificate_type: 'best_delegate',
-        department_relevance: 'high',
       }),
-      makeReview('pending-certs', n1, {
-        review_status: 'needs_review',
-        certificate_type: 'chairing_leadership',
-        department_relevance: 'high',
-      }),
-      makeReview('pending-certs', r1, {
+      makeReview('mixed', rej, {
+        content_sha256: 'hash-rej',
         review_status: 'rejected',
-        certificate_type: 'best_delegate',
-        department_relevance: 'high',
+      }),
+      makeReview('mixed', bad, {
+        content_sha256: 'hash-bad',
+        analysis_status: 'unreadable',
+        certificate_type: 'unreadable',
+        flags: ['unreadable', 'invalid_file_header'],
       }),
     ],
   });
 
   const result = evaluateApplicantExperience(app);
-  assert.equal(result.verifiedCertCount, 0);
-  assert.equal(result.unverifiedCertCount, 1);
-  assert.equal(result.needsReviewCertCount, 1);
+  assert.equal(result.countedCertCount, 1);
+  assert.equal(result.verifiedCertCount, 1);
+  assert.equal(result.duplicateCertCount, 1);
   assert.equal(result.rejectedCertCount, 1);
-  assert.equal(result.breakdown.verifiedCertificates.score, 0);
-  assert.equal(result.breakdown.otherVerifiedDocs.score, 0);
-  assert.equal(result.totalScore, 0);
+
+  // Also test filename stem dedup when no reviews exist yet
+  const stemDupApp = makeApp({
+    id: 'stem-dup',
+    attachments: [orig, dupStem],
+    certificate_reviews: [],
+  });
+  const stemResult = evaluateApplicantExperience(stemDupApp);
+  assert.equal(stemResult.countedCertCount, 1);
+  assert.equal(stemResult.duplicateCertCount, 1);
 });
 
-test('duplicate certificates (same SHA-256 or identical metadata fingerprint) are never double-counted', () => {
-  const a1 = makeAttachment('a1', 'cert-original.pdf');
-  const a2 = makeAttachment('a2', 'cert-copy-sha.pdf');
-  const a3 = makeAttachment('a3', 'cert-rescan-same-event.jpg');
-
-  const app = makeApp({
-    id: 'dup-app',
-    experience: 'Attended 1 MUN.',
-    attachments: [a1, a2, a3],
-    certificate_reviews: [
-      makeReview('dup-app', a1, {
-        content_sha256: 'same-hash-123',
-        review_status: 'verified',
-        certificate_type: 'best_delegate',
-        event_or_org: 'Egypt MUN 2025',
-        achievement_or_position: 'Best Delegate',
-        event_date: '2025-05',
-        department_relevance: 'high',
-      }),
-      makeReview('dup-app', a2, {
-        content_sha256: 'same-hash-123',
-        review_status: 'verified',
-        certificate_type: 'best_delegate',
-        event_or_org: 'Egypt MUN 2025',
-        achievement_or_position: 'Best Delegate',
-        event_date: '2025-05',
-        department_relevance: 'high',
-      }),
-      makeReview('dup-app', a3, {
-        content_sha256: 'different-scan-hash',
-        review_status: 'verified',
-        certificate_type: 'best_delegate',
-        event_or_org: 'Egypt MUN 2025',
-        achievement_or_position: 'Best Delegate',
-        event_date: '2025-05',
-        department_relevance: 'high',
-      }),
-    ],
-  });
-
-  const singleApp = makeApp({
-    id: 'single-app',
-    experience: 'Attended 1 MUN.',
-    attachments: [a1],
-    certificate_reviews: [
-      makeReview('single-app', a1, {
-        content_sha256: 'same-hash-123',
-        review_status: 'verified',
-        certificate_type: 'best_delegate',
-        event_or_org: 'Egypt MUN 2025',
-        achievement_or_position: 'Best Delegate',
-        event_date: '2025-05',
-        department_relevance: 'high',
-      }),
-    ],
-  });
-
-  const dupResult = evaluateApplicantExperience(app);
-  const singleResult = evaluateApplicantExperience(singleApp);
-
-  assert.equal(dupResult.verifiedCertCount, 1);
-  assert.equal(dupResult.duplicateCertCount, 2);
-  assert.equal(dupResult.breakdown.verifiedCertificates.score, singleResult.breakdown.verifiedCertificates.score);
-  assert.equal(dupResult.totalScore, singleResult.totalScore);
-});
-
-test('high department relevance outweighs irrelevant or unreadable verified uploads', () => {
-  const relAtt = makeAttachment('rel', 'journalism-award.pdf');
-  const irrelAtt = makeAttachment('irrel', 'swim-medal.pdf');
-  const unreadAtt = makeAttachment('unr', 'blurry.jpg');
-
-  const relevantPress = makeApp({
-    id: 'rel-press',
-    application_type: 'press',
-    department_slug: 'media_press',
-    attachments: [relAtt],
-    certificate_reviews: [
-      makeReview('rel-press', relAtt, {
-        review_status: 'verified',
-        certificate_type: 'training_workshop',
-        event_or_org: 'Press Syndicate',
-        achievement_or_position: 'Journalism & Editorial Award',
-        department_relevance: 'high',
-      }),
-    ],
-  });
-
-  const irrelevantPress = makeApp({
-    id: 'irrel-press',
-    application_type: 'press',
-    department_slug: 'media_press',
-    attachments: [irrelAtt, unreadAtt],
-    certificate_reviews: [
-      makeReview('irrel-press', irrelAtt, {
-        review_status: 'verified',
-        certificate_type: 'other',
-        event_or_org: 'Sports Club',
-        achievement_or_position: 'Swimming Participation',
-        department_relevance: 'none',
-      }),
-      makeReview('irrel-press', unreadAtt, {
-        review_status: 'verified',
-        analysis_status: 'unreadable',
-        certificate_type: 'unreadable',
-        flags: ['unreadable'],
-        department_relevance: 'none',
-      }),
-    ],
-  });
-
-  const r1 = evaluateApplicantExperience(relevantPress);
-  const r2 = evaluateApplicantExperience(irrelevantPress);
-  assert.ok(r1.breakdown.verifiedCertificates.score > r2.breakdown.verifiedCertificates.score);
-  assert.ok(r1.totalScore > r2.totalScore);
-});
-
-test('ranking recalculates immediately when a certificate status transitions to verified', () => {
-  const cert = makeAttachment('c-flip', 'chair-cert.pdf');
-  const selfApp = makeApp({
-    id: 'self',
-    experience: 'Attended 2 MUNs as delegate and volunteered at school events.',
-  });
-
-  const certAppBefore = makeApp({
-    id: 'cert-user',
-    experience: 'Chairing experience.',
-    attachments: [cert],
-    certificate_reviews: [
-      makeReview('cert-user', cert, {
-        review_status: 'unverified',
-        certificate_type: 'chairing_leadership',
-        achievement_or_position: 'Head Chair',
-        department_relevance: 'high',
-      }),
-    ],
-  });
-
-  const before = rankApplicationsByExperience([selfApp, certAppBefore]);
-  assert.equal(before[0].application.id, 'self');
-
-  const certAppAfter: ConferenceApplication = {
-    ...certAppBefore,
-    certificate_reviews: [
-      makeReview('cert-user', cert, {
-        review_status: 'verified',
-        certificate_type: 'chairing_leadership',
-        achievement_or_position: 'Head Chair',
-        department_relevance: 'high',
-      }),
-    ],
-  };
-
-  const after = rankApplicationsByExperience([selfApp, certAppAfter]);
-  assert.equal(after[0].application.id, 'cert-user');
-  assert.equal(after[0].verifiedCertCount, 1);
+test('local binary header checker accepts real PDF/PNG/JPEG and rejects empty or fake files', () => {
+  assert.equal(hasValidFileSignature(Buffer.from('%PDF-1.7\n1 0 obj'), 'application/pdf'), true);
+  assert.equal(
+    hasValidFileSignature(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]), 'image/png'),
+    true
+  );
+  assert.equal(
+    hasValidFileSignature(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]), 'image/jpeg'),
+    true
+  );
+  assert.equal(hasValidFileSignature(Buffer.from('not a real pdf at all'), 'application/pdf'), false);
+  assert.equal(hasValidFileSignature(Buffer.alloc(0), 'image/png'), false);
 });
 
 test('marks empty, N/A, none, and verbose fluff with no uploads as Insufficient Information and ranks last', () => {
@@ -379,47 +220,31 @@ test('marks empty, N/A, none, and verbose fluff with no uploads as Insufficient 
   assert.equal(ranked[2].insufficientInfo, true);
 });
 
-test('excludes rejected applications without mutating input array', () => {
-  const topCert = makeAttachment('top', 'best-del.pdf');
+test('excludes rejected applications without mutating input array and isolates medical fields', () => {
+  const topCert = makeAttachment('top', 'best-delegate.pdf');
   const input = [
     makeApp({
       id: 'rejected-top',
       status: 'rejected',
       attachments: [topCert],
-      certificate_reviews: [
-        makeReview('rejected-top', topCert, {
-          review_status: 'verified',
-          certificate_type: 'best_delegate',
-          department_relevance: 'high',
-        }),
-      ],
     }),
-    makeApp({ id: 'active', status: 'pending', experience: '2 MUNs as delegate.' }),
+    makeApp({
+      id: 'active-clean',
+      status: 'pending',
+      experience: 'None',
+      medical_has_conditions: true,
+      medical_details: 'Secretary General, Best Delegate, Head of Security, 10 MUNs',
+      answers: {
+        volunteer_medical_info: 'President of student council, 5 MUNs, Chair',
+        security_high_pressure: 'I would notify the head of security and manage crowd control.',
+      },
+    }),
   ];
 
   const ranked = rankApplicationsByExperience(input);
   assert.equal(input.length, 2);
   assert.equal(ranked.length, 1);
-  assert.equal(ranked[0].application.id, 'active');
-  assert.equal(ranked[0].rank, 1);
-});
-
-test('strictly isolates confidential medical fields and hypothetical answers from scoring', () => {
-  const app = makeApp({
-    application_type: 'volunteers',
-    department_slug: 'volunteers',
-    experience: 'None',
-    medical_has_conditions: true,
-    medical_details: 'Secretary General, Best Delegate, Head of Security, 10 MUNs',
-    answers: {
-      volunteer_medical_info: 'President of student council, 5 MUNs, Chair',
-      security_high_pressure: 'I would stay calm, notify the head of security, and manage crowd control.',
-    },
-  });
-
-  const result = evaluateApplicantExperience(app);
-  assert.equal(result.insufficientInfo, true);
-  assert.equal(result.totalScore, 0);
-  assert.equal(result.experienceSummary, 'Insufficient Information');
-  assert.equal(result.sourceFields.some((f) => /medical|allerg/i.test(f.label)), false);
+  assert.equal(ranked[0].application.id, 'active-clean');
+  assert.equal(ranked[0].insufficientInfo, true);
+  assert.equal(ranked[0].totalScore, 0);
 });

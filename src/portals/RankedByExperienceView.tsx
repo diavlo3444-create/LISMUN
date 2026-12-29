@@ -8,14 +8,13 @@ import {
   Download,
   ExternalLink,
   Eye,
-  FileSearch,
+  FileCheck2,
   FileText,
   Loader2,
   RefreshCw,
   RotateCcw,
   Search,
   ShieldAlert,
-  Sparkles,
   X,
   XCircle,
   ZoomIn,
@@ -85,32 +84,48 @@ function tierBadgeClass(tier: RankedApplicantResult['experienceTier']): string {
   }
 }
 
-function certStatusBadge(status: CertificateReviewStatus): { label: string; className: string } {
-  switch (status) {
-    case 'verified':
-      return {
-        label: 'Verified',
-        className: 'border-[#16A34A]/65 bg-[#05140E] text-[#86EFAC]',
-      };
-    case 'rejected':
-      return {
-        label: 'Rejected',
-        className: 'border-[#DC2626]/65 bg-[#1A080C] text-[#FCA5A5]',
-      };
-    case 'needs_review':
-      return {
-        label: 'Needs Review',
-        className: 'border-[#D97706]/65 bg-[#1C1205] text-[#FCD34D]',
-      };
-    default:
-      return {
-        label: 'Unverified',
-        className: 'border-[#263D59] bg-[#030914] text-[#B9C6D8]',
-      };
+function certStatusBadge(
+  status: CertificateReviewStatus,
+  duplicate: boolean,
+  unreadable: boolean
+): { label: string; className: string } {
+  if (status === 'rejected') {
+    return {
+      label: 'Rejected',
+      className: 'border-[#DC2626]/65 bg-[#1A080C] text-[#FCA5A5]',
+    };
   }
+  if (unreadable) {
+    return {
+      label: 'Unreadable',
+      className: 'border-[#DC2626]/65 bg-[#1A080C] text-[#FCA5A5]',
+    };
+  }
+  if (duplicate) {
+    return {
+      label: 'Duplicate',
+      className: 'border-[#D97706]/65 bg-[#1C1205] text-[#FCD34D]',
+    };
+  }
+  if (status === 'verified') {
+    return {
+      label: 'Verified',
+      className: 'border-[#16A34A]/65 bg-[#05140E] text-[#86EFAC]',
+    };
+  }
+  if (status === 'needs_review') {
+    return {
+      label: 'Needs Review',
+      className: 'border-[#D97706]/65 bg-[#1C1205] text-[#FCD34D]',
+    };
+  }
+  return {
+    label: 'Counted',
+    className: 'border-[#83B5ED]/50 bg-[#081526] text-[#83B5ED]',
+  };
 }
 
-function relevanceBadge(rel: CertificateDepartmentRelevance | null | undefined): {
+function relevanceBadge(rel: CertificateDepartmentRelevance): {
   label: string;
   className: string;
 } {
@@ -121,10 +136,8 @@ function relevanceBadge(rel: CertificateDepartmentRelevance | null | undefined):
       return { label: 'Medium Relevance', className: 'border-[#D5BD8B]/50 bg-[#1B160C] text-[#D5BD8B]' };
     case 'low':
       return { label: 'Low Relevance', className: 'border-[#83B5ED]/45 bg-[#081526] text-[#83B5ED]' };
-    case 'none':
-      return { label: 'Not Relevant', className: 'border-[#DC2626]/45 bg-[#16080D] text-[#FCA5A5]' };
     default:
-      return { label: 'Not Scanned', className: 'border-[#263D59] bg-[#030914] text-[#9EB0C5]' };
+      return { label: 'Low / Unrelated', className: 'border-[#DC2626]/45 bg-[#16080D] text-[#FCA5A5]' };
   }
 }
 
@@ -151,16 +164,14 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
   const [typeFilter, setTypeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [tierFilter, setTierFilter] = useState<'all' | 'strong' | 'moderate' | 'limited' | 'insufficient'>('all');
-  const [certFilter, setCertFilter] = useState<'all' | 'has_verified' | 'has_unverified' | 'has_flagged' | 'no_certs'>('all');
+  const [certFilter, setCertFilter] = useState<'all' | 'has_certs' | 'has_verified' | 'has_flagged' | 'no_certs'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Local immediate overlay of certificate reviews so UI recalculates instantaneously on review/analyze
   const [reviewOverrides, setReviewOverrides] = useState<Record<string, CertificateReviewRecord[]>>({});
-  const [analyzingKey, setAnalyzingKey] = useState<string | null>(null); // storage_key or '__all__'
+  const [checkingAppId, setCheckingAppId] = useState<string | null>(null);
   const [savingReviewKey, setSavingReviewKey] = useState<string | null>(null);
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
-  const [analysisError, setAnalysisError] = useState<string | null>(null);
 
   // Single-file authenticated preview lightbox
   const [previewTarget, setPreviewTarget] = useState<{
@@ -186,13 +197,10 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
 
   useEffect(() => {
     return () => {
-      if (previewUrlRef.current) {
-        URL.revokeObjectURL(previewUrlRef.current);
-      }
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
     };
   }, []);
 
-  // Silent background refresh so newly submitted or updated applications & reviews re-rank automatically.
   useEffect(() => {
     const triggerSilent = onSilentRefresh || onRefresh;
     if (!triggerSilent) return;
@@ -216,7 +224,6 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
     };
   }, [onSilentRefresh, onRefresh]);
 
-  // Merge fresh server reviews with optimistic/latest mutation overrides
   const hydratedApps = useMemo(() => {
     return apps.map((app) => {
       const override = reviewOverrides[app.id];
@@ -264,17 +271,11 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
       if (deptFilter !== 'all' && (app.department_slug || app.application_type) !== deptFilter) {
         return false;
       }
-      if (typeFilter !== 'all' && app.application_type !== typeFilter) {
-        return false;
-      }
-      if (statusFilter !== 'all' && app.status !== statusFilter) {
-        return false;
-      }
-      if (tierFilter !== 'all' && entry.experienceTier !== tierFilter) {
-        return false;
-      }
+      if (typeFilter !== 'all' && app.application_type !== typeFilter) return false;
+      if (statusFilter !== 'all' && app.status !== statusFilter) return false;
+      if (tierFilter !== 'all' && entry.experienceTier !== tierFilter) return false;
+      if (certFilter === 'has_certs' && entry.countedCertCount === 0) return false;
       if (certFilter === 'has_verified' && entry.verifiedCertCount === 0) return false;
-      if (certFilter === 'has_unverified' && entry.unverifiedCertCount === 0 && entry.needsReviewCertCount === 0) return false;
       if (certFilter === 'has_flagged' && entry.flaggedCertCount === 0 && entry.duplicateCertCount === 0) return false;
       if (certFilter === 'no_certs' && entry.totalUploadedCertCount > 0) return false;
 
@@ -287,7 +288,7 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
         app.department_slug,
         entry.experienceSummary,
         entry.achievements.join(' '),
-        entry.verifiedLeadershipPositions.join(' '),
+        entry.leadershipPositions.join(' '),
       ]
         .join(' ')
         .toLowerCase();
@@ -300,7 +301,6 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
     [rankedAll, selectedId]
   );
 
-  // Close modals on Escape
   useEffect(() => {
     if (!selectedEntry && !previewTarget) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -392,32 +392,25 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
     }
   };
 
-  const handleAnalyzeCertificates = async (appId: string, storageKey?: string) => {
-    setAnalysisError(null);
-    setAnalyzingKey(storageKey || '__all__');
+  const handleCheckFiles = async (appId: string) => {
+    setCheckingAppId(appId);
     try {
       const res = await apiRequest<{
         ok: boolean;
         certificate_reviews: CertificateReviewRecord[];
-      }>(`/api/applications/${encodeURIComponent(appId)}/certificates/analyze`, {
+      }>(`/api/applications/${encodeURIComponent(appId)}/certificates/check`, {
         method: 'POST',
-        body: storageKey ? { storage_key: storageKey } : {},
       });
       setReviewOverrides((prev) => ({ ...prev, [appId]: res.certificate_reviews || [] }));
-      addToast(
-        storageKey
-          ? 'Certificate inspected. Review and mark Verified if authentic.'
-          : 'Uploaded certificates inspected. Rankings updated.',
-        'success'
-      );
+      addToast('File integrity and duplicate check complete.', 'success');
       if (onSilentRefresh) void onSilentRefresh();
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Unable to analyze uploaded certificates.';
-      setAnalysisError(msg);
-      addToast(msg, 'error');
+      addToast(
+        err instanceof Error ? err.message : 'Unable to check uploaded files.',
+        'error'
+      );
     } finally {
-      setAnalyzingKey(null);
+      setCheckingAppId(null);
     }
   };
 
@@ -456,11 +449,8 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
     }
   };
 
+  const totalCountedCerts = rankedAll.reduce((sum, r) => sum + r.countedCertCount, 0);
   const totalVerifiedCerts = rankedAll.reduce((sum, r) => sum + r.verifiedCertCount, 0);
-  const totalUnverifiedCerts = rankedAll.reduce(
-    (sum, r) => sum + r.unverifiedCertCount + r.needsReviewCertCount,
-    0
-  );
   const insufficientCount = rankedAll.filter((r) => r.insufficientInfo).length;
   const topScore = rankedAll.find((r) => !r.insufficientInfo)?.totalScore ?? 0;
 
@@ -469,14 +459,14 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
       <PortalPageHeader
         kicker={
           isAdmin
-            ? 'Evidence-Based Admissions · All Departments'
-            : `Department Evidence Ranking · ${(deptSlug || 'scoped').toUpperCase()}`
+            ? 'Automatic Ranking · All Departments'
+            : `Department Ranking · ${(deptSlug || 'scoped').toUpperCase()}`
         }
         title="Ranked by Experience"
         subtitle={
           rejectedCount > 0
-            ? `Prioritizes verified certificates, awards, and documented leadership over self-reported answers (${rejectedCount} rejected applicant${rejectedCount === 1 ? '' : 's'} excluded). Unverified uploads are not counted until reviewed.`
-            : 'Prioritizes verified certificates, awards, and documented leadership over self-reported answers. Click any applicant to inspect files, run document analysis, and mark certificates Verified, Needs Review, or Rejected.'
+            ? `Uploaded certificates and written experience are scored immediately on submission (${rejectedCount} rejected applicant${rejectedCount === 1 ? '' : 's'} excluded). Duplicates and rejected files are automatically excluded.`
+            : 'Uploaded certificates and written experience are scored immediately on submission — prioritizing documented proof over written text alone. Click any applicant to open their files or adjust document status.'
         }
         actions={
           <button
@@ -497,25 +487,25 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
             label: 'Active Ranked',
             value: rankedAll.length,
             accent: 'gold',
-            detail: rejectedCount > 0 ? `${rejectedCount} rejected excluded` : 'Highest verified proof first',
+            detail: rejectedCount > 0 ? `${rejectedCount} rejected excluded` : 'Ranked immediately on submit',
           },
           {
             label: 'Highest Score',
             value: rankedAll.length > 0 && !rankedAll[0].insufficientInfo ? `${topScore} / 100` : '—',
             accent: 'default',
-            detail: '70% verified proof · 30% self-reported',
+            detail: '70 pts proof · 30 pts written',
           },
           {
-            label: 'Verified Certificates',
-            value: totalVerifiedCerts,
+            label: 'Certificates Counted',
+            value: totalCountedCerts,
             accent: 'green',
-            detail: 'Duplicates excluded',
+            detail: totalVerifiedCerts > 0 ? `${totalVerifiedCerts} marked Verified` : 'Unique valid uploads',
           },
           {
-            label: 'Pending Verification',
-            value: totalUnverifiedCerts,
-            accent: totalUnverifiedCerts > 0 ? 'amber' : 'default',
-            detail: `${insufficientCount} insufficient info`,
+            label: 'Insufficient Information',
+            value: insufficientCount,
+            accent: insufficientCount > 0 ? 'amber' : 'default',
+            detail: 'Placed last automatically',
           },
         ]}
       />
@@ -583,15 +573,15 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
           value={certFilter}
           onChange={(e) =>
             setCertFilter(
-              e.target.value as 'all' | 'has_verified' | 'has_unverified' | 'has_flagged' | 'no_certs'
+              e.target.value as 'all' | 'has_certs' | 'has_verified' | 'has_flagged' | 'no_certs'
             )
           }
           className="portal-select"
-          aria-label="Filter by certificate status"
+          aria-label="Filter by certificates"
         >
           <option value="all">All Certificate States</option>
-          <option value="has_verified">Has Verified Certs</option>
-          <option value="has_unverified">Pending Review / Unverified</option>
+          <option value="has_certs">Has Uploaded Certs</option>
+          <option value="has_verified">Marked Verified</option>
           <option value="has_flagged">Flagged / Duplicates</option>
           <option value="no_certs">No Certificates Uploaded</option>
         </select>
@@ -639,7 +629,7 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
                 <th className="px-4 py-3.5">Department</th>
                 <th className="w-36 px-4 py-3.5">Score</th>
                 <th className="w-40 px-4 py-3.5">Certificates</th>
-                <th className="min-w-[210px] px-4 py-3.5">Evidence-Based Summary</th>
+                <th className="min-w-[210px] px-4 py-3.5">Experience Summary</th>
                 <th className="min-w-[190px] px-4 py-3.5">Leadership &amp; Achievements</th>
                 <th className="px-4 py-3.5">Status</th>
               </tr>
@@ -650,10 +640,7 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
                 return (
                   <tr
                     key={a.id}
-                    onClick={() => {
-                      setAnalysisError(null);
-                      setSelectedId(a.id);
-                    }}
+                    onClick={() => setSelectedId(a.id)}
                     className="cursor-pointer transition-colors hover:bg-[#071426]/80"
                   >
                     <td className="px-4 py-3.5 align-top">
@@ -711,11 +698,8 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
                       ) : (
                         <div className="space-y-1">
                           <p className="font-mono text-[10px] tabular-nums text-[#86EFAC]">
-                            {entry.verifiedCertCount} Verified
-                          </p>
-                          <p className="font-mono text-[10px] tabular-nums text-[#FCD34D]">
-                            {entry.unverifiedCertCount} Unverified
-                            {entry.needsReviewCertCount > 0 ? ` · ${entry.needsReviewCertCount} Review` : ''}
+                            {entry.countedCertCount} Counted
+                            {entry.verifiedCertCount > 0 ? ` (${entry.verifiedCertCount} Verified)` : ''}
                           </p>
                           {(entry.duplicateCertCount > 0 || entry.rejectedCertCount > 0 || entry.flaggedCertCount > 0) && (
                             <p className="flex items-center gap-1 font-mono text-[10px] text-[#FCA5A5]">
@@ -778,7 +762,7 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
         </div>
       )}
 
-      {/* Applicant Details & Certificate Verification Modal */}
+      {/* Applicant Details & Document Viewer Modal */}
       {selectedEntry &&
         createPortal(
           <div
@@ -800,10 +784,10 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
                   includeMedical: allowMedical,
                 });
                 const categories: ExperienceCategoryScore[] = [
-                  selectedEntry.breakdown.verifiedCertificates,
+                  selectedEntry.breakdown.uploadedCertificates,
                   selectedEntry.breakdown.leadership,
-                  selectedEntry.breakdown.otherVerifiedDocs,
-                  selectedEntry.breakdown.selfReported,
+                  selectedEntry.breakdown.additionalProof,
+                  selectedEntry.breakdown.writtenExperience,
                 ];
 
                 return (
@@ -824,12 +808,11 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
                               ? 'Insufficient Information'
                               : `${selectedEntry.totalScore} / 100 · ${selectedEntry.experienceTier}`}
                           </span>
-                          <span className="border border-[#16A34A]/50 bg-[#05140E] px-2 py-0.5 font-mono text-[10px] text-[#86EFAC]">
-                            {selectedEntry.verifiedCertCount} Verified
-                          </span>
-                          <span className="border border-[#D97706]/50 bg-[#1C1205] px-2 py-0.5 font-mono text-[10px] text-[#FCD34D]">
-                            {selectedEntry.unverifiedCertCount} Unverified
-                          </span>
+                          {selectedEntry.countedCertCount > 0 && (
+                            <span className="border border-[#16A34A]/50 bg-[#05140E] px-2 py-0.5 font-mono text-[10px] text-[#86EFAC]">
+                              {selectedEntry.countedCertCount} Cert{selectedEntry.countedCertCount === 1 ? '' : 's'} Counted
+                            </span>
+                          )}
                         </div>
                         <h3 className="mt-2 font-display text-3xl text-[#F3EDE0]">
                           {app.applicant_name}
@@ -848,43 +831,34 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
                       </button>
                     </div>
 
-                    {/* Certificate Analysis & Verification Workbench */}
+                    {/* Uploaded Certificates Panel (zero AI — counted automatically!) */}
                     <section className="space-y-4 border border-[#B89A62]/45 bg-[#030914]/90 p-4">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
                           <p className="font-mono text-[10px] tracking-[0.16em] text-[#D5BD8B] uppercase">
-                            Uploaded Certificates &amp; Document Verification ({selectedEntry.totalUploadedCertCount})
+                            Uploaded Certificates &amp; Proof ({selectedEntry.totalUploadedCertCount})
                           </p>
                           <p className="mt-0.5 text-[11px] text-[#E8E1D2]/65">
-                            Documents stay Unverified until reviewed. Only unique, Verified documents count toward verified experience scores.
+                            Valid uploaded files count automatically in the ranking. You can open any file and optionally mark it Verified (bonus), Needs Review, or Rejected (0 pts).
                           </p>
                         </div>
 
                         {canReviewCertificates && selectedEntry.totalUploadedCertCount > 0 && (
                           <button
                             type="button"
-                            disabled={analyzingKey !== null}
-                            onClick={() => void handleAnalyzeCertificates(app.id)}
-                            className="portal-btn-primary inline-flex items-center gap-2 whitespace-nowrap text-[10px] disabled:opacity-60"
+                            disabled={checkingAppId === app.id}
+                            onClick={() => void handleCheckFiles(app.id)}
+                            className="portal-btn-secondary inline-flex items-center gap-2 whitespace-nowrap text-[10px] disabled:opacity-60"
                           >
-                            {analyzingKey === '__all__' ? (
+                            {checkingAppId === app.id ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             ) : (
-                              <Sparkles className="h-3.5 w-3.5" />
+                              <FileCheck2 className="h-3.5 w-3.5" />
                             )}
-                            {analyzingKey === '__all__'
-                              ? 'Inspecting Files...'
-                              : 'Analyze All Certificates'}
+                            {checkingAppId === app.id ? 'Checking Files...' : 'Check Duplicates & Integrity'}
                           </button>
                         )}
                       </div>
-
-                      {analysisError && (
-                        <div className="flex items-start gap-2 border border-[#DC2626]/55 bg-[#1A080C] p-3 text-xs text-[#FCA5A5]">
-                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                          <span>{analysisError}</span>
-                        </div>
-                      )}
 
                       {selectedEntry.certificateItems.length === 0 ? (
                         <p className="border border-[#263D59]/60 bg-[#050E1C]/60 px-3.5 py-4 text-xs italic text-[#9EB0C5]">
@@ -895,12 +869,13 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
                           {selectedEntry.certificateItems.map((item) => {
                             const rev = item.review;
                             const status: CertificateReviewStatus = rev?.review_status || 'unverified';
-                            const badge = certStatusBadge(status);
-                            const rel = relevanceBadge(rev?.department_relevance);
+                            const badge = certStatusBadge(
+                              status,
+                              item.effectiveDuplicate,
+                              item.effectiveUnreadable
+                            );
+                            const rel = relevanceBadge(item.detectedRelevance);
                             const isBusy = savingReviewKey === item.attachment.storage_key;
-                            const isScanning =
-                              analyzingKey === item.attachment.storage_key ||
-                              analyzingKey === '__all__';
                             const draftNote =
                               noteDrafts[item.attachment.storage_key] ?? rev?.reviewer_notes ?? '';
 
@@ -919,14 +894,13 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
                                       <span className={`border px-2 py-0.5 font-mono text-[9px] tracking-[0.12em] uppercase ${badge.className}`}>
                                         {badge.label}
                                       </span>
-                                      {item.effectiveDuplicate && (
-                                        <span className="border border-[#DC2626]/65 bg-[#1A080C] px-2 py-0.5 font-mono text-[9px] tracking-[0.1em] text-[#FCA5A5] uppercase">
-                                          Duplicate (0 pts)
-                                        </span>
-                                      )}
-                                      {item.countedAsVerified && (
+                                      {item.countedInScore ? (
                                         <span className="border border-[#16A34A]/50 bg-[#05140E] px-2 py-0.5 font-mono text-[9px] tabular-nums text-[#86EFAC]">
                                           +{Math.round(item.scoreContribution)} pts
+                                        </span>
+                                      ) : (
+                                        <span className="border border-[#263D59] bg-[#030914] px-2 py-0.5 font-mono text-[9px] text-[#9EB0C5]">
+                                          0 pts
                                         </span>
                                       )}
                                     </div>
@@ -938,130 +912,58 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
                                     </p>
                                   </div>
 
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <button
-                                      type="button"
-                                      onClick={() => void openDocumentPreview(app.id, item)}
-                                      className="inline-flex items-center gap-1.5 border border-[#83B5ED]/55 bg-[#081526] px-2.5 py-1.5 font-mono text-[10px] tracking-[0.1em] text-[#83B5ED] uppercase hover:border-[#83B5ED]"
-                                    >
-                                      <Eye className="h-3.5 w-3.5" />
-                                      View File
-                                    </button>
-                                    {canReviewCertificates && (
-                                      <button
-                                        type="button"
-                                        disabled={analyzingKey !== null}
-                                        onClick={() =>
-                                          void handleAnalyzeCertificates(
-                                            app.id,
-                                            item.attachment.storage_key
-                                          )
-                                        }
-                                        className="inline-flex items-center gap-1.5 border border-[#B89A62]/55 bg-[#1B160C] px-2.5 py-1.5 font-mono text-[10px] tracking-[0.1em] text-[#D5BD8B] uppercase hover:border-[#D5BD8B] disabled:opacity-60"
-                                      >
-                                        {isScanning ? (
-                                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                        ) : (
-                                          <FileSearch className="h-3.5 w-3.5" />
-                                        )}
-                                        {rev?.analysis_status === 'analyzed' || rev?.analysis_status === 'unreadable'
-                                          ? 'Re-Analyze'
-                                          : 'Analyze'}
-                                      </button>
-                                    )}
-                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => void openDocumentPreview(app.id, item)}
+                                    className="inline-flex items-center gap-1.5 border border-[#83B5ED]/55 bg-[#081526] px-2.5 py-1.5 font-mono text-[10px] tracking-[0.1em] text-[#83B5ED] uppercase hover:border-[#83B5ED]"
+                                  >
+                                    <Eye className="h-3.5 w-3.5" />
+                                    View File
+                                  </button>
                                 </div>
 
-                                {/* Extracted Metadata */}
-                                {rev && (rev.analysis_status === 'analyzed' || rev.analysis_status === 'unreadable') ? (
-                                  <div className="space-y-2.5 border border-[#263D59]/55 bg-[#030914]/85 p-3 text-xs">
-                                    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                                      <div>
-                                        <p className="font-mono text-[9px] tracking-[0.12em] text-[#B89A62] uppercase">
-                                          Certificate Type
-                                        </p>
-                                        <p className="mt-0.5 text-[#F3EDE0]">{item.typeLabel}</p>
-                                      </div>
-                                      <div>
-                                        <p className="font-mono text-[9px] tracking-[0.12em] text-[#B89A62] uppercase">
-                                          Event / Organization
-                                        </p>
-                                        <p className="mt-0.5 text-[#F3EDE0]">
-                                          {rev.event_or_org || 'Not stated'}
-                                        </p>
-                                      </div>
-                                      <div>
-                                        <p className="font-mono text-[9px] tracking-[0.12em] text-[#B89A62] uppercase">
-                                          Achievement / Position
-                                        </p>
-                                        <p className="mt-0.5 text-[#F3EDE0]">
-                                          {rev.achievement_or_position || 'Not stated'}
-                                        </p>
-                                      </div>
-                                      <div>
-                                        <p className="font-mono text-[9px] tracking-[0.12em] text-[#B89A62] uppercase">
-                                          Date
-                                        </p>
-                                        <p className="mt-0.5 font-mono text-[#F3EDE0]">
-                                          {rev.event_date || 'Not stated'}
-                                        </p>
-                                      </div>
-                                    </div>
-
-                                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                                      <span className={`border px-2 py-0.5 font-mono text-[9px] tracking-[0.1em] uppercase ${rel.className}`}>
-                                        {rel.label}
-                                      </span>
-                                      {rev.relevance_reason && (
-                                        <span className="text-[11px] text-[#E8E1D2]/80">
-                                          {rev.relevance_reason}
-                                        </span>
-                                      )}
-                                    </div>
-
-                                    {rev.extracted_summary && (
-                                      <p className="text-[11px] leading-relaxed text-[#E8E1D2]/85">
-                                        {rev.extracted_summary}
-                                      </p>
-                                    )}
-
-                                    {rev.authenticity_indicators.length > 0 && (
-                                      <div className="flex flex-wrap items-center gap-1.5">
-                                        <span className="font-mono text-[9px] tracking-[0.1em] text-[#9EB0C5] uppercase">
-                                          Visible Indicators:
-                                        </span>
-                                        {rev.authenticity_indicators.map((ind) => (
-                                          <span
-                                            key={ind}
-                                            className="border border-[#263D59] bg-[#050E1C] px-1.5 py-0.5 font-mono text-[9px] text-[#E8E1D2]/85"
-                                          >
-                                            {ind}
-                                          </span>
-                                        ))}
-                                      </div>
-                                    )}
-
-                                    {rev.flags.length > 0 && (
-                                      <div className="flex flex-wrap items-center gap-1.5">
-                                        <ShieldAlert className="h-3.5 w-3.5 text-[#FCD34D]" />
-                                        {rev.flags.map((flag) => (
-                                          <span
-                                            key={flag}
-                                            className="border border-[#D97706]/55 bg-[#1C1205] px-1.5 py-0.5 font-mono text-[9px] text-[#FCD34D] uppercase"
-                                          >
-                                            {formatFlagLabel(flag)}
-                                          </span>
-                                        ))}
-                                      </div>
-                                    )}
+                                <div className="space-y-2 border border-[#263D59]/55 bg-[#030914]/85 p-3 text-xs">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="border border-[#263D59] bg-[#050E1C] px-2 py-0.5 font-mono text-[9px] tracking-[0.1em] text-[#D5BD8B] uppercase">
+                                      {item.typeLabel}
+                                    </span>
+                                    <span className={`border px-2 py-0.5 font-mono text-[9px] tracking-[0.1em] uppercase ${rel.className}`}>
+                                      {rel.label}
+                                    </span>
+                                    <span className="text-[11px] text-[#E8E1D2]/80">
+                                      {item.relevanceReason}
+                                    </span>
                                   </div>
-                                ) : (
-                                  <p className="border border-[#263D59]/50 bg-[#030914]/60 px-3 py-2 text-[11px] italic text-[#9EB0C5]">
-                                    Not yet inspected automatically. Click Analyze to extract certificate details, or View File to verify manually.
-                                  </p>
-                                )}
 
-                                {/* Review Controls */}
+                                  {rev?.authenticity_indicators && rev.authenticity_indicators.length > 0 && (
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {rev.authenticity_indicators.map((ind) => (
+                                        <span
+                                          key={ind}
+                                          className="border border-[#263D59] bg-[#050E1C] px-1.5 py-0.5 font-mono text-[9px] text-[#E8E1D2]/80"
+                                        >
+                                          {ind}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  {rev?.flags && rev.flags.length > 0 && (
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <ShieldAlert className="h-3.5 w-3.5 text-[#FCD34D]" />
+                                      {rev.flags.map((flag) => (
+                                        <span
+                                          key={flag}
+                                          className="border border-[#D97706]/55 bg-[#1C1205] px-1.5 py-0.5 font-mono text-[9px] text-[#FCD34D] uppercase"
+                                        >
+                                          {formatFlagLabel(flag)}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* Optional Human Override Controls */}
                                 {canReviewCertificates ? (
                                   <div className="flex flex-col gap-2.5 border-t border-[#263D59]/50 pt-3 sm:flex-row sm:items-center">
                                     <input
@@ -1073,7 +975,7 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
                                           [item.attachment.storage_key]: e.target.value,
                                         }))
                                       }
-                                      placeholder="Optional reviewer note (e.g., confirmed with organizing committee)..."
+                                      placeholder="Optional note..."
                                       className="portal-input flex-1 text-xs"
                                     />
                                     <div className="flex flex-wrap gap-1.5">
@@ -1153,11 +1055,11 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
                       )}
                     </section>
 
-                    {/* Evidence-Priority Score Breakdown */}
+                    {/* Score Breakdown */}
                     <section className="space-y-3 border border-[#263D59]/65 bg-[#030914]/80 p-4">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <p className="font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
-                          Evidence-Based Score Breakdown
+                          Experience Score Breakdown
                         </p>
                         <p className="font-mono text-xs tabular-nums text-[#F3EDE0]">
                           {selectedEntry.insufficientInfo
@@ -1199,7 +1101,7 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
                               </div>
                             ) : (
                               <p className="mt-2 text-[11px] italic text-[#9EB0C5]">
-                                No matching evidence counted
+                                No matching evidence found
                               </p>
                             )}
                           </div>
@@ -1287,7 +1189,7 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
                       {app.experience && (
                         <div className="border border-[#263D59]/50 bg-[#050E1C]/80 p-3.5 text-xs">
                           <p className="font-mono text-[10px] tracking-[0.14em] text-[#B89A62] uppercase">
-                            Previous Experiences (Self-Reported)
+                            Previous Experiences
                           </p>
                           <p className="mt-1 whitespace-pre-wrap leading-relaxed text-[#E8E1D2]/85">
                             {app.experience}

@@ -21,8 +21,8 @@ import {
   validateSpoofRequest,
 } from '../../shared/permissions.ts';
 import {
-  analyzeApplicationCertificates,
   computeFileSha256,
+  inspectStoredCertificateFiles,
   normalizeReviewRow,
 } from '../services/certificateAnalysis.ts';
 import type {
@@ -399,8 +399,8 @@ applicationsRouter.get('/:id/attachment', async (req: AuthenticatedRequest, res,
   }
 });
 
-// POST /api/applications/:id/certificates/analyze (Inspect actual uploaded certificate files in storage)
-applicationsRouter.post('/:id/certificates/analyze', async (req: AuthenticatedRequest, res, next) => {
+// POST /api/applications/:id/certificates/check (Pure local SHA-256 duplicate & file header check — zero AI)
+applicationsRouter.post('/:id/certificates/check', async (req: AuthenticatedRequest, res, next) => {
   try {
     const actor = req.effectiveActor!;
     const isAdmin = actor.role === 'super_admin' || actor.role === 'admin';
@@ -426,54 +426,21 @@ applicationsRouter.post('/:id/certificates/analyze', async (req: AuthenticatedRe
     if (!isAdmin && (!headScoped && !dccScoped || isCoHead)) {
       res.status(403).json({
         error: 'FORBIDDEN',
-        message: isCoHead
-          ? 'Co-Heads have read-only access to certificate analysis.'
-          : 'You do not have permission to analyze certificates for this application.',
+        message: 'You do not have permission to check certificates for this application.',
       });
       return;
     }
 
     const attachments = Array.isArray(appRow.attachments) ? appRow.attachments : [];
-    const targetStorageKey = req.body?.storage_key
-      ? String(req.body.storage_key).trim()
-      : null;
-
-    if (targetStorageKey && !attachments.some((a) => a.storage_key === targetStorageKey)) {
-      res.status(404).json({
-        error: 'ATTACHMENT_NOT_FOUND',
-        message: 'Specified attachment is not linked to this application.',
-      });
-      return;
-    }
-
-    if (attachments.length === 0) {
-      res.json({ ok: true, certificate_reviews: [] });
-      return;
-    }
-
-    const reviews = await analyzeApplicationCertificates({
+    const reviews = await inspectStoredCertificateFiles({
       pool,
       applicationId: appRow.id,
       applicationType: appRow.application_type,
-      applicantName: appRow.applicant_name,
       attachments,
-      targetStorageKey,
     });
 
     res.json({ ok: true, certificate_reviews: reviews });
   } catch (err) {
-    const typed = err as Error & { statusCode?: number; code?: string; status?: number };
-    const statusCode = typed.statusCode || typed.status;
-    if (statusCode === 503 || statusCode === 429 || statusCode === 403 || statusCode === 400) {
-      res.status(statusCode).json({
-        error: typed.code || 'ANALYSIS_ERROR',
-        message:
-          statusCode === 429
-            ? 'Document analysis quota reached. Please try again shortly or check your API key billing tier in Settings > Secrets.'
-            : typed.message || 'Unable to analyze uploaded certificate.',
-      });
-      return;
-    }
     next(err);
   }
 });
