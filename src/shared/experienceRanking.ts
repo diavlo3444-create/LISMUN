@@ -1,4 +1,4 @@
-import { QUESTIONS_BY_TRACK, isNAValue, isValidHttpUrl } from './intake';
+import { QUESTIONS_BY_TRACK, isNAValue, isValidHttpUrl } from './intake.ts';
 import type {
   ApplicationAttachmentRef,
   ApplicationTrack,
