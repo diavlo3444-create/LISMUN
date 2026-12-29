@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Award,
   ClipboardCheck,
   QrCode,
   Shield,
@@ -24,6 +25,7 @@ import {
   SponsorsManagerView,
 } from './OperationalHubComponents';
 import { LiveQrScannerWorkspace, MyQrPassView } from './ScannerAndPassPages';
+import { RankedByExperienceView } from './RankedByExperienceView';
 import {
   formatApplicationAnswersForReview,
   formatMedicalDisclosureSummary,
@@ -127,6 +129,19 @@ export const HeadPortal: React.FC = () => {
     }
   }, [isHr]);
 
+  const refreshAppsSilent = useCallback(async () => {
+    try {
+      const q = isHr ? '?scope=hr_roster' : '';
+      const res = await apiRequest<{ applications: ConferenceApplication[] }>(
+        `/api/applications${q}`
+      );
+      setApps(res.applications || []);
+      setAppsError(null);
+    } catch {
+      // Preserve current view on transient background poll failure
+    }
+  }, [isHr]);
+
   useEffect(() => {
     void loadApps();
   }, [loadApps]);
@@ -134,10 +149,12 @@ export const HeadPortal: React.FC = () => {
   const navItems: ShellNavItem[] = isCoHead
     ? [
         { id: 'registrations', label: 'Applications & Decisions', group: 'Department', icon: ClipboardCheck },
+        { id: 'ranked_experience', label: 'Ranked by Experience', group: 'Department', icon: Award },
         { id: 'my_qr', label: 'My QR Code', group: 'Credential', icon: QrCode },
       ]
     : [
         { id: 'registrations', label: 'Applications & Decisions', group: 'Department', icon: ClipboardCheck },
+        { id: 'ranked_experience', label: 'Ranked by Experience', group: 'Department', icon: Award },
         { id: 'my_qr', label: 'My QR Code', group: 'Credential', icon: QrCode },
         ...(canScan && deptSlug === 'security'
           ? [{ id: 'scanner', label: 'QR Scanner', group: 'Security', icon: Shield }]
@@ -440,6 +457,19 @@ export const HeadPortal: React.FC = () => {
             </div>
           )}
         </div>
+      )}
+
+      {activeTab === 'ranked_experience' && (
+        <RankedByExperienceView
+          apps={apps}
+          loading={loading}
+          error={appsError}
+          isAdmin={false}
+          deptSlug={deptSlug}
+          canViewMedical={canViewMedical}
+          onRefresh={loadApps}
+          onSilentRefresh={refreshAppsSilent}
+        />
       )}
 
       {!isCoHead && activeTab === 'hr_accepted' && (

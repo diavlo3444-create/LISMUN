@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Activity,
+  Award,
   BarChart3,
 
   Building2,
@@ -48,6 +49,7 @@ import {
 } from './OperationalHubComponents';
 import { LiveQrScannerWorkspace } from './ScannerAndPassPages';
 import { AccountManagementPanel } from './AccountManagementPanel';
+import { RankedByExperienceView } from './RankedByExperienceView';
 import {
   VOLUNTEER_QUESTIONS,
   formatApplicationAnswersForReview,
@@ -342,6 +344,15 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
     }
   }, [departments, effectiveActor, isSuper]);
 
+  const refreshAppsSilent = useCallback(async () => {
+    try {
+      const res = await apiRequest<{ applications: ConferenceApplication[] }>('/api/applications');
+      setApps(res.applications || []);
+    } catch {
+      // Keep current list on transient background poll failure
+    }
+  }, []);
+
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
@@ -349,6 +360,7 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
   const navItems: ShellNavItem[] = [
     { id: 'overview', label: 'Overview & Statistics', group: 'Overview', icon: BarChart3 },
     { id: 'applications', label: `Applications (${apps.length})`, group: 'Admissions', icon: FileText },
+    { id: 'ranked_experience', label: 'Ranked by Experience', group: 'Admissions', icon: Award },
     { id: 'recommendations', label: 'Head Recommendations', group: 'Admissions', icon: ClipboardCheck },
     { id: 'app_toggles', label: 'Registration Toggles', group: 'Admissions', icon: Sliders },
     { id: 'emails', label: 'Email Management', group: 'Communications', icon: Mail },
@@ -863,6 +875,20 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                 </div>
               )}
             </div>
+          )}
+
+          {activeTab === 'ranked_experience' && (
+            <RankedByExperienceView
+              apps={apps}
+              loading={loading}
+              isAdmin={true}
+              canViewMedical={
+                isSuper || hasPermission(effectiveActor, 'applications.view_confidential', departments)
+              }
+              onRefresh={loadAll}
+              onSilentRefresh={refreshAppsSilent}
+              onOpenFullReview={(app) => setSelectedApp(app)}
+            />
           )}
 
           {activeTab === 'app_toggles' && (
