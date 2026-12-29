@@ -1,4 +1,4 @@
-import { QUESTIONS_BY_TRACK, isNAValue, isValidHttpUrl } from './intake.ts';
+import { isNAValue } from './intake.ts';
 import type {
   ApplicationAttachmentRef,
   ApplicationTrack,
@@ -81,34 +81,23 @@ interface SignalRule {
 }
 
 const MAX_SCORES: Record<ExperienceCategoryKey, number> = {
-  uploadedCertificates: 40,
-  leadership: 20,
+  uploadedCertificates: 70,
+  leadership: 10,
   additionalProof: 10,
-  writtenExperience: 30,
+  writtenExperience: 10,
 };
 
-const CERT_BASE_POINTS: Record<CertificateType, number> = {
-  best_delegate: 16,
-  chairing_leadership: 15,
-  outstanding_delegate: 14,
-  honorable_mention: 12,
-  training_workshop: 11,
-  mun_participation: 10,
-  conference_participation: 9,
-  extracurricular: 8,
-  supporting_document: 7,
-  other: 6,
-  unreadable: 0,
-};
-
-const RELEVANCE_MULTIPLIER: Record<CertificateDepartmentRelevance, number> = {
-  high: 1.0,
-  medium: 0.8,
-  low: 0.5,
-  none: 0.25,
-};
-
-const DIMINISHING_WEIGHTS = [1.0, 0.95, 0.85, 0.55, 0.35, 0.25];
+// Strictly monotonic curve based on the number of valid uploaded certificates
+// so camera photos (IMG_xxxx.jpeg) and named PDFs are treated identically.
+function scoreForCertificateCount(count: number): number {
+  if (count <= 0) return 0;
+  if (count === 1) return 20;
+  if (count === 2) return 34;
+  if (count === 3) return 46;
+  if (count === 4) return 56;
+  if (count === 5) return 64;
+  return Math.min(MAX_SCORES.uploadedCertificates, 64 + (count - 5) * 3);
+}
 
 const CERT_TYPE_LABELS: Record<CertificateType, string> = {
   mun_participation: 'MUN Participation',
@@ -252,69 +241,8 @@ export function classifyAttachmentFromFilename(
   };
 }
 
-// Keys explicitly excluded because they are medical, availability, device yes/no, or pure hypotheticals.
-const CONFIDENTIAL_MEDICAL_KEYS = new Set<string>();
-for (const list of Object.values(QUESTIONS_BY_TRACK)) {
-  for (const q of list) {
-    if (q.confidentialMedical) {
-      CONFIDENTIAL_MEDICAL_KEYS.add(q.id);
-    }
-  }
-}
-CONFIDENTIAL_MEDICAL_KEYS.add('security_allergies_has');
-CONFIDENTIAL_MEDICAL_KEYS.add('security_allergies_details');
-
-const EXCLUDED_ANSWER_KEYS = new Set<string>([
-  ...CONFIDENTIAL_MEDICAL_KEYS,
-  'volunteer_pressure_handling',
-  'volunteer_active_argument',
-  'volunteer_conflict_disrespect',
-  'volunteer_medical_emergency',
-  'volunteer_conflict',
-  'volunteer_emergency',
-  'volunteer_professionalism',
-  'security_high_pressure',
-  'security_unsafe_report',
-  'security_negligent_teammate',
-  'security_emergency',
-  'security_bullying',
-  'security_teamwork',
-  'security_additional_info_has',
-  'press_fact_checking',
-  'press_availability',
-  'media_upload_device',
-  'media_attend_conference',
-  'media_attend_orientation',
-  'committee_preferences',
-]);
-
-const PRIMARY_ANSWER_LABELS: Record<string, string> = {
-  press_editorial_experience: 'Editorial & Newsroom Formats',
-  media_equipment: 'Media Equipment',
-  volunteer_qualifications: 'Volunteer Qualifications & Experience',
-  volunteer_skills: 'Special Skills & Strengths',
-  media_storytelling: 'Visual Storytelling Experience',
-  media_editorial: 'Editorial Experience',
-  media_anything_else: 'Additional Media Notes',
-  security_additional_info_details: 'Additional Security Notes',
-};
-
-const SECONDARY_ANSWER_LABELS: Record<string, string> = {
-  media_why_you: 'Why Choose You (Media)',
-  media_why_team: 'Motivation (Media)',
-  press_why_join: 'Motivation (Press)',
-  security_why_team: 'Motivation (Security)',
-  security_why_join: 'Motivation (Security)',
-  security_difference: 'Distinguishing Strengths (Security)',
-  security_motivation: 'Motivation & Commitment',
-  volunteer_why_lismun: 'Motivation (Volunteers)',
-};
-
-const MEDICAL_KEY_PATTERN = /medical|allerg|medication|health|excuse|diagnosis|illness|asthma|insulin|epipen/i;
-const EXPERIENCE_KEY_PATTERN = /experience|background|previous|role|leadership|achievement|award|portfolio|club|activity|history|qualification|certif|equipment|skill/i;
 const PURE_NEGATION_EXACT_PATTERN = /^(?:none|n\/?a|nil|no|nothing|nope|zero|0|-+|—+|\.+|not\s+applicable|no\s+experience|no\s+previous\s+experience|no\s+mun\s+experience|no\s+prior\s+experience|i\s+have\s+no\s+experience|i\s+have\s+no\s+previous\s+experience|first\s+time(?:\s+applying|\s+doing\s+mun|\s+ever)?|my\s+first\s+(?:mun|time|conference)|never\s+(?:done|attended|participated)(?:\s+in)?(?:\s+a|\s+an|\s+any)?\s*(?:mun|conference|event)?|this\s+(?:is|will\s+be)\s+my\s+first(?:\s+mun|\s+conference|\s+time)?)$/i;
 const NEGATION_PREFIX_PATTERN = /\b(?:no|not|never|none|zero|without|haven't|have\s+not|hasn't|has\s+not|didn't|did\s+not|lack|lacking|first\s+time|will\s+be\s+my\s+first|is\s+my\s+first|hope\s+to\s+be|want\s+to\s+be|would\s+love\s+to\s+be|aspire\s+to\s+be|dream\s+of\s+being|wish\s+to\s+be|looking\s+to\s+become|excited\s+to\s+become|eager\s+to\s+learn|never\s+had|never\s+been)\b/i;
-const LEADERSHIP_CERT_PATTERN = /\b(?:chair|co-?chair|vice\s+chair|deputy\s+chair|chairperson|dais|dias|secretariat|secretary[\s-]+general|sec[\s-]*gen|dsg|usg|under[\s-]+secretary|head\s+of|co-?head|deputy\s+head|president|vice\s+president|director|founder|co-?founder|editor[\s-]+in[\s-]+chief|managing\s+editor|team\s+lead|captain|manager|coordinator|supervisor|prefect|officer)\b/i;
 
 const MUN_RULES: SignalRule[] = [
   { id: 'mun_explicit', label: 'MUN Participation', points: 4, pattern: /\b(?:muns?|model\s+(?:united\s+nations|un)|lismun)\b/i },
@@ -510,78 +438,28 @@ function scoreRuleSet(
 
 function extractSourceFields(app: ConferenceApplication): {
   sourceFields: ExperienceSourceField[];
-  primaryClauses: string[];
-  secondaryClauses: string[];
-  hasPortfolioUrl: boolean;
+  experienceClauses: string[];
 } {
   const sourceFields: ExperienceSourceField[] = [];
-  const primaryTexts: string[] = [];
-  const secondaryTexts: string[] = [];
-  let hasPortfolioUrl = false;
+  const expTexts: string[] = [];
 
+  // Strictly experience-only: read ONLY the applicant's Previous Experiences field
+  // and uploaded certificates. Ignore Personal Statement, motivation essays, and
+  // all other unrelated application answers.
   const exp = typeof app.experience === 'string' ? app.experience.trim() : '';
   if (exp) {
     sourceFields.push({ label: 'Previous Experiences', value: exp, kind: 'primary' });
-    if (!isPureNegationOrFiller(exp)) primaryTexts.push(exp);
-  }
-
-  const stmt = typeof app.statement === 'string' ? app.statement.trim() : '';
-  if (stmt) {
-    sourceFields.push({ label: 'Personal Statement', value: stmt, kind: 'secondary' });
-    if (!isPureNegationOrFiller(stmt)) secondaryTexts.push(stmt);
-  }
-
-  const answers = app.answers && typeof app.answers === 'object' ? app.answers : {};
-  for (const [key, rawValue] of Object.entries(answers)) {
-    if (EXCLUDED_ANSWER_KEYS.has(key) || MEDICAL_KEY_PATTERN.test(key)) continue;
-    const val = typeof rawValue === 'string'
-      ? rawValue.trim()
-      : Array.isArray(rawValue)
-        ? rawValue.map((item) => String(item ?? '').trim()).filter(Boolean).join(', ')
-        : '';
-    if (!val) continue;
-
-    if (key === 'portfolio_url') {
-      if (isValidHttpUrl(val)) {
-        hasPortfolioUrl = true;
-        sourceFields.push({ label: 'Portfolio URL', value: val, kind: 'portfolio' });
-      }
-      continue;
-    }
-
-    if (key in PRIMARY_ANSWER_LABELS || EXPERIENCE_KEY_PATTERN.test(key)) {
-      sourceFields.push({
-        label: PRIMARY_ANSWER_LABELS[key] || key.replace(/_/g, ' '),
-        value: val,
-        kind: 'primary',
-      });
-      if (!isPureNegationOrFiller(val)) primaryTexts.push(val);
-      continue;
-    }
-
-    if (key in SECONDARY_ANSWER_LABELS) {
-      sourceFields.push({
-        label: SECONDARY_ANSWER_LABELS[key],
-        value: val,
-        kind: 'secondary',
-      });
-      if (!isPureNegationOrFiller(val)) secondaryTexts.push(val);
-    }
+    if (!isPureNegationOrFiller(exp)) expTexts.push(exp);
   }
 
   const attachments = Array.isArray(app.attachments) ? app.attachments : [];
   for (const att of attachments) {
     if (att?.file_name) {
-      sourceFields.push({ label: 'Uploaded Certificate / Proof', value: att.file_name, kind: 'attachment' });
+      sourceFields.push({ label: 'Uploaded Certificate', value: att.file_name, kind: 'attachment' });
     }
   }
 
-  const primaryClauses = primaryTexts.flatMap(splitClauses);
-  const secondaryClauses = secondaryTexts
-    .flatMap(splitClauses)
-    .filter((clause) => !/\b(?:i\s+would\s+like\s+to|i\s+want\s+to\s+learn|i\s+hope\s+to|i\s+will\s+try|if\s+(?:selected|accepted|chosen)|would\s+love\s+the\s+chance)\b/i.test(clause));
-
-  return { sourceFields, primaryClauses, secondaryClauses, hasPortfolioUrl };
+  return { sourceFields, experienceClauses: expTexts.flatMap(splitClauses) };
 }
 
 function formatTrackShort(track: ApplicationTrack): string {
@@ -606,11 +484,9 @@ export function evaluateApplicantExperience(
     reviewByKey.set(rev.storage_key, rev);
   }
 
-  // Pure deterministic, instant scoring on upload (zero AI, zero external API calls).
-  // Valid uploaded certificates count right away! Admins/Heads can optionally mark
-  // a document Verified (+15% bonus), Needs Review (0.5x), or Rejected (0 pts).
+  // Strictly experience-only deterministic scoring (zero AI, zero filename bias).
   const seenHashes = new Set<string>();
-  const seenStems = new Set<string>();
+  const seenStemAndSize = new Set<string>();
   const certificateItems: EvaluatedCertificateItem[] = [];
 
   let verifiedCertCount = 0;
@@ -621,26 +497,21 @@ export function evaluateApplicantExperience(
   let duplicateCertCount = 0;
   let flaggedCertCount = 0;
 
-  const eligibleCerts: Array<{
-    item: EvaluatedCertificateItem;
-    rawValue: number;
-    label: string;
-  }> = [];
-
-  const docLeadershipPositions: string[] = [];
-  const docAchievements: string[] = [];
-
   for (const att of attachments) {
     const review = reviewByKey.get(att.storage_key) || null;
     const sha = review?.content_sha256 || null;
     const stem = normalizeAttachmentNameStem(att.file_name);
+    const sizeKey = stem && stem.length >= 5 && (att.size_bytes || 0) > 0
+      ? `${stem}::${att.size_bytes}`
+      : '';
 
+    // Never trust stale review.is_duplicate persisted by older filename-stem regexes.
     const hashDup = Boolean(sha && seenHashes.has(sha));
-    const stemDup = Boolean(!sha && stem && stem.length >= 5 && seenStems.has(stem));
-    const effectiveDuplicate = Boolean(review?.is_duplicate || hashDup || stemDup);
+    const stemDup = Boolean(!sha && sizeKey && seenStemAndSize.has(sizeKey));
+    const effectiveDuplicate = hashDup || stemDup;
 
     if (sha) seenHashes.add(sha);
-    if (stem && stem.length >= 5) seenStems.add(stem);
+    if (sizeKey) seenStemAndSize.add(sizeKey);
 
     const fromName = classifyAttachmentFromFilename(att.file_name, app.application_type);
     const detectedType: CertificateType =
@@ -674,42 +545,12 @@ export function evaluateApplicantExperience(
       unverifiedCertCount += 1;
     }
 
-    // Immediate credit on upload! Only rejected, duplicate, or unreadable files score 0.
-    const statusMultiplier =
-      status === 'rejected'
-        ? 0
-        : status === 'needs_review'
-          ? 0.5
-          : status === 'verified'
-            ? 1.15
-            : 1.0;
-
     const countedInScore = status !== 'rejected' && !effectiveDuplicate && !effectiveUnreadable;
-
-    let rawValue = 0;
     if (countedInScore) {
       countedCertCount += 1;
-      const base = CERT_BASE_POINTS[detectedType] ?? 7;
-      const relMult = RELEVANCE_MULTIPLIER[detectedRelevance] ?? 0.8;
-      rawValue = base * relMult * statusMultiplier;
-
-      const labelTitle = review?.achievement_or_position?.trim() || fromName.detectedTitle || typeLabel;
-      const orgPart = review?.event_or_org?.trim() ? ` (${review.event_or_org.trim()})` : '';
-      const displayLabel = `${labelTitle}${orgPart}`;
-
-      docAchievements.push(displayLabel);
-
-      const isLeadCert =
-        detectedType === 'chairing_leadership' ||
-        fromName.isLeadership ||
-        Boolean(review?.achievement_or_position && LEADERSHIP_CERT_PATTERN.test(review.achievement_or_position));
-
-      if (isLeadCert) {
-        docLeadershipPositions.push(displayLabel);
-      }
     }
 
-    const item: EvaluatedCertificateItem = {
+    certificateItems.push({
       attachment: att,
       review,
       effectiveDuplicate,
@@ -720,109 +561,66 @@ export function evaluateApplicantExperience(
       detectedRelevance,
       relevanceReason,
       typeLabel,
-    };
-    certificateItems.push(item);
-
-    if (countedInScore) {
-      eligibleCerts.push({
-        item,
-        rawValue,
-        label: `${typeLabel} — ${att.file_name}`,
-      });
-    }
+    });
   }
 
-  // Sort highest-value certificates first and apply diminishing returns so spamming files doesn't win.
-  eligibleCerts.sort((a, b) => b.rawValue - a.rawValue);
-  let certScoreRaw = 0;
-  const certEvidence: string[] = [];
-  eligibleCerts.forEach((entry, idx) => {
-    const weight = DIMINISHING_WEIGHTS[idx] ?? 0.2;
-    const pts = Math.round(entry.rawValue * weight * 10) / 10;
-    entry.item.scoreContribution = pts;
-    certScoreRaw += pts;
-    certEvidence.push(`${entry.label} (+${Math.round(pts)})`);
-  });
-  const uploadedCertificatesScore = Math.min(
-    MAX_SCORES.uploadedCertificates,
-    Math.round(certScoreRaw)
-  );
+  // Strictly count-based certificate score (0–70):
+  // Every valid certificate earns identical weight regardless of filename.
+  const uploadedCertificatesScore = scoreForCertificateCount(countedCertCount);
+  const perCertContribution =
+    countedCertCount > 0
+      ? Math.round((uploadedCertificatesScore / countedCertCount) * 10) / 10
+      : 0;
+  for (const item of certificateItems) {
+    item.scoreContribution = item.countedInScore ? perCertContribution : 0;
+  }
 
-  // Extract written non-medical experience (strictly capped at 30 pts)
-  const { sourceFields, primaryClauses, secondaryClauses, hasPortfolioUrl } =
-    extractSourceFields(app);
-  const allClauses = [...primaryClauses, ...secondaryClauses];
+  const certEvidence: string[] = [];
+  if (countedCertCount > 0) {
+    certEvidence.push(
+      `${countedCertCount} certificate${countedCertCount === 1 ? '' : 's'} uploaded`
+    );
+  }
+
+  // Strictly written Previous Experiences only (0–30 total: 10 leadership + 10 MUN + 10 dept/activities)
+  const { sourceFields, experienceClauses } = extractSourceFields(app);
   const writtenAchievementsSet = new Set<string>();
 
-  const writtenLeadResult = scoreRuleSet(allClauses, LEADERSHIP_RULES, 7, writtenAchievementsSet);
+  const writtenLeadResult = scoreRuleSet(
+    experienceClauses,
+    LEADERSHIP_RULES,
+    MAX_SCORES.leadership,
+    writtenAchievementsSet
+  );
+  const leadershipScore = writtenLeadResult.score;
+  const leadershipPositions = [...writtenLeadResult.evidence];
 
-  // Priority 2: Leadership & Chairing Positions (0–20)
-  const uniqueDocLeadership = Array.from(new Set(docLeadershipPositions));
-  let leadershipScore = 0;
-  const leadershipEvidence: string[] = [];
-  const leadershipPositions: string[] = [];
-  if (uniqueDocLeadership.length > 0) {
-    leadershipScore = Math.min(
-      MAX_SCORES.leadership,
-      uniqueDocLeadership.length >= 2 ? 20 : 14
-    );
-    leadershipEvidence.push(...uniqueDocLeadership.slice(0, 4));
-    leadershipPositions.push(...uniqueDocLeadership.slice(0, 4));
-    if (leadershipScore < MAX_SCORES.leadership && writtenLeadResult.score > 0) {
-      leadershipScore = Math.min(MAX_SCORES.leadership, leadershipScore + Math.min(2, writtenLeadResult.score));
-    }
-  } else if (writtenLeadResult.score > 0) {
-    leadershipScore = Math.min(7, writtenLeadResult.score);
-    leadershipEvidence.push(...writtenLeadResult.evidence);
-    leadershipPositions.push(...writtenLeadResult.evidence);
-  }
-
-  // Priority 3: Additional Proof & Supporting Evidence (0–10)
-  let additionalProofScore = 0;
-  const additionalProofMatched: string[] = [];
-  if (countedCertCount >= 3) {
-    additionalProofScore += 7;
-    additionalProofMatched.push(`${attachments.length} certificates uploaded`);
-  } else if (countedCertCount === 2) {
-    additionalProofScore += 4;
-    additionalProofMatched.push(`${attachments.length} certificates uploaded`);
-  }
-  if (hasPortfolioUrl) {
-    additionalProofScore += 3;
-    additionalProofMatched.push('Portfolio URL provided');
-  }
-  additionalProofScore = Math.min(MAX_SCORES.additionalProof, additionalProofScore);
-
-  // Priority 4: Written Experience (0–30 total)
-  const munRuleResult = scoreRuleSet(allClauses, MUN_RULES, 8, writtenAchievementsSet);
-  const munCountBonus = extractMunCountBonus(allClauses);
-  const writtenMunScore = Math.min(10, munRuleResult.score + munCountBonus.bonus);
+  const munRuleResult = scoreRuleSet(experienceClauses, MUN_RULES, 8, writtenAchievementsSet);
+  const munCountBonus = extractMunCountBonus(experienceClauses);
+  const munScore = Math.min(MAX_SCORES.additionalProof, munRuleResult.score + munCountBonus.bonus);
+  const munEvidence = [
+    ...(munCountBonus.evidence ? [munCountBonus.evidence] : []),
+    ...munRuleResult.evidence.slice(0, 3),
+  ];
 
   const deptRules = DEPARTMENT_RULES[app.application_type] || [];
-  const writtenDeptResult = scoreRuleSet(allClauses, deptRules, 10, writtenAchievementsSet);
-  let writtenDeptScore = writtenDeptResult.score;
-  if (app.application_type === 'media') {
-    const gear = typeof app.answers?.media_equipment === 'string' ? app.answers.media_equipment.trim() : '';
-    if (
-      gear &&
-      !isPureNegationOrFiller(gear) &&
-      /\b(?:camera|canon|nikon|sony|fuji|lumix|lens|dslr|mirrorless|gimbal|mic|microphone|tripod|drone|gopro)\b/i.test(gear)
-    ) {
-      writtenDeptScore = Math.min(10, writtenDeptScore + 2);
-    }
-  }
-
-  const writtenSimilarResult = scoreRuleSet(allClauses, SIMILAR_ACTIVITY_RULES, 5, writtenAchievementsSet);
+  const writtenDeptResult = scoreRuleSet(experienceClauses, deptRules, 6, writtenAchievementsSet);
+  const writtenSimilarResult = scoreRuleSet(
+    experienceClauses,
+    SIMILAR_ACTIVITY_RULES,
+    4,
+    writtenAchievementsSet
+  );
 
   let writtenBonusScore = 0;
   const writtenBonusEvidence: string[] = [];
-  const duration = extractExperienceDuration(primaryClauses);
+  const duration = extractExperienceDuration(experienceClauses);
   if (duration.bonus > 0 && duration.evidence) {
     writtenBonusScore += duration.bonus;
     writtenBonusEvidence.push(duration.evidence);
   }
   if (
-    primaryClauses.some((clause) => {
+    experienceClauses.some((clause) => {
       const m = CERTIFICATION_PATTERN.exec(clause);
       return Boolean(m && m.index !== undefined && !isClauseNegatedForMatch(clause, m.index));
     })
@@ -830,16 +628,12 @@ export function evaluateApplicantExperience(
     writtenBonusScore += 2;
     writtenBonusEvidence.push('Training / Certification mentioned');
   }
-  writtenBonusScore = Math.min(5, writtenBonusScore);
 
-  const writtenExperienceScore = Math.min(
+  const deptAndActivityScore = Math.min(
     MAX_SCORES.writtenExperience,
-    writtenMunScore + writtenDeptScore + writtenSimilarResult.score + writtenBonusScore
+    writtenDeptResult.score + writtenSimilarResult.score + writtenBonusScore
   );
-
-  const writtenEvidence = [
-    ...(munCountBonus.evidence ? [munCountBonus.evidence] : []),
-    ...munRuleResult.evidence.slice(0, 2),
+  const deptAndActivityEvidence = [
     ...writtenDeptResult.evidence.slice(0, 2),
     ...writtenSimilarResult.evidence.slice(0, 2),
     ...writtenBonusEvidence,
@@ -848,49 +642,40 @@ export function evaluateApplicantExperience(
   const breakdown: ExperienceScoreBreakdown = {
     uploadedCertificates: {
       key: 'uploadedCertificates',
-      label: 'Uploaded Certificates & Proof',
+      label: 'Uploaded Certificates',
       score: uploadedCertificatesScore,
       maxScore: MAX_SCORES.uploadedCertificates,
       matchedEvidence: certEvidence,
     },
     leadership: {
       key: 'leadership',
-      label: 'Leadership & Chairing Positions',
+      label: 'Written Leadership',
       score: leadershipScore,
       maxScore: MAX_SCORES.leadership,
-      matchedEvidence: leadershipEvidence,
+      matchedEvidence: leadershipPositions,
     },
     additionalProof: {
       key: 'additionalProof',
-      label: 'Multiple Proof & Portfolio',
-      score: additionalProofScore,
+      label: 'Written MUN Experience',
+      score: munScore,
       maxScore: MAX_SCORES.additionalProof,
-      matchedEvidence: additionalProofMatched,
+      matchedEvidence: munEvidence,
     },
     writtenExperience: {
       key: 'writtenExperience',
-      label: 'Written Experience',
-      score: writtenExperienceScore,
+      label: 'Written Dept. & Activities',
+      score: deptAndActivityScore,
       maxScore: MAX_SCORES.writtenExperience,
-      matchedEvidence: writtenEvidence,
+      matchedEvidence: deptAndActivityEvidence,
     },
   };
 
-  const totalScore = Math.min(
-    100,
-    uploadedCertificatesScore + leadershipScore + additionalProofScore + writtenExperienceScore
-  );
-  const documentedEvidenceScore =
-    uploadedCertificatesScore +
-    (uniqueDocLeadership.length > 0 ? Math.min(20, leadershipScore) : 0) +
-    additionalProofScore;
+  const writtenTotal = leadershipScore + munScore + deptAndActivityScore;
+  const totalScore = Math.min(100, uploadedCertificatesScore + writtenTotal);
+  const documentedEvidenceScore = uploadedCertificatesScore;
 
   const insufficientInfo =
-    totalScore === 0 &&
-    countedCertCount === 0 &&
-    writtenExperienceScore === 0 &&
-    writtenLeadResult.score === 0 &&
-    !hasPortfolioUrl;
+    totalScore === 0 && countedCertCount === 0 && writtenTotal === 0;
 
   const experienceTier: RankedApplicantResult['experienceTier'] = insufficientInfo
     ? 'insufficient'
@@ -902,9 +687,9 @@ export function evaluateApplicantExperience(
 
   const achievements: string[] = insufficientInfo
     ? []
-    : Array.from(new Set([...docAchievements, ...Array.from(writtenAchievementsSet)])).slice(0, 6);
+    : Array.from(writtenAchievementsSet).slice(0, 6);
 
-  // Evidence-based summary
+  // Experience-only summary
   let experienceSummary = 'Insufficient Information';
   if (!insufficientInfo) {
     const parts: string[] = [];
@@ -913,56 +698,49 @@ export function evaluateApplicantExperience(
         `${attachments.length} certificate${attachments.length === 1 ? '' : 's'} uploaded`
       );
     }
-    if (uniqueDocLeadership.length > 0) {
-      parts.push(`Leadership: ${uniqueDocLeadership[0]}`);
+    if (leadershipPositions.length > 0) {
+      parts.push(`Leadership: ${leadershipPositions[0]}`);
     }
-    if (parts.length < 2 && writtenMunScore > 0) {
+    if (parts.length < 2 && munScore > 0) {
       parts.push(`MUN: ${munRuleResult.evidence.slice(0, 2).join(', ') || 'mentioned'}`);
     }
-    if (parts.length < 2 && writtenDeptScore > 0) {
+    if (parts.length < 2 && writtenDeptResult.score > 0) {
       parts.push(`${formatTrackShort(app.application_type)}: ${writtenDeptResult.evidence.slice(0, 2).join(', ')}`);
     }
-    if (parts.length === 0 && writtenEvidence.length > 0) {
-      parts.push(writtenEvidence.slice(0, 2).join(', '));
-    }
-    if (parts.length === 0 && rejectedCertCount > 0 && countedCertCount === 0) {
-      parts.push('Uploaded files rejected; no valid proof');
+    if (parts.length === 0 && deptAndActivityEvidence.length > 0) {
+      parts.push(deptAndActivityEvidence.slice(0, 2).join(', '));
     }
     experienceSummary = parts.length > 0 ? parts.join(' · ') : 'Insufficient Information';
   }
 
-  // Transparent ranking reasons
+  // Transparent experience-only ranking reasons
   const rankingReasons: string[] = [];
   if (insufficientInfo) {
-    rankingReasons.push(
-      'No valid certificates, proof files, or concrete written experience were provided.'
-    );
-    rankingReasons.push('Placed below applicants with documented or written experience.');
+    rankingReasons.push('No certificates or written experience were provided.');
+    rankingReasons.push('Placed below applicants with certificates or written experience.');
   } else {
     if (uploadedCertificatesScore > 0) {
       rankingReasons.push(
-        `Uploaded Certificates & Proof (+${uploadedCertificatesScore}/40): ${attachments.length} certificate${attachments.length === 1 ? '' : 's'} uploaded.`
+        `Uploaded Certificates (+${uploadedCertificatesScore}/70): Based strictly on ${countedCertCount} uploaded certificate${countedCertCount === 1 ? '' : 's'} — equal weight regardless of filename.`
       );
     } else if (attachments.length === 0) {
       rankingReasons.push(
-        'No certificates uploaded — ranked from written experience only (capped below documented applicants).'
+        'No certificates uploaded — ranked from written Previous Experiences only (max 30/100).'
       );
     }
     if (leadershipScore > 0) {
       rankingReasons.push(
-        uniqueDocLeadership.length > 0
-          ? `Leadership (+${leadershipScore}/20): Supported by uploaded certificate (${uniqueDocLeadership.join(', ')}).`
-          : `Leadership (+${leadershipScore}/20): Written experience only (capped at 7 pts without leadership certificate).`
+        `Written Leadership (+${leadershipScore}/10): ${leadershipPositions.join(', ')}.`
       );
     }
-    if (additionalProofScore > 0) {
+    if (munScore > 0) {
       rankingReasons.push(
-        `Additional Proof (+${additionalProofScore}/10): ${additionalProofMatched.join(', ')}.`
+        `Written MUN Experience (+${munScore}/10): ${munEvidence.join(', ')}.`
       );
     }
-    if (writtenExperienceScore > 0) {
+    if (deptAndActivityScore > 0) {
       rankingReasons.push(
-        `Written Experience (+${writtenExperienceScore}/30): Based on distinct MUN, departmental, and activity details — not answer length.`
+        `Written Dept. & Activities (+${deptAndActivityScore}/10): ${deptAndActivityEvidence.join(', ')}.`
       );
     }
   }

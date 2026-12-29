@@ -1,9 +1,6 @@
 import crypto from 'node:crypto';
 import type pg from 'pg';
-import {
-  classifyAttachmentFromFilename,
-  normalizeAttachmentNameStem,
-} from '../../shared/experienceRanking.ts';
+import { classifyAttachmentFromFilename } from '../../shared/experienceRanking.ts';
 import type {
   ApplicationAttachmentRef,
   ApplicationTrack,
@@ -120,7 +117,6 @@ export async function inspectStoredCertificateFiles(params: {
   if (!attachments || attachments.length === 0) return [];
 
   const seenHashes = new Map<string, string>();
-  const seenStems = new Map<string, string>();
 
   for (const att of attachments) {
     const fileRes = await pool.query<{
@@ -166,7 +162,6 @@ export async function inspectStoredCertificateFiles(params: {
 
     const sha256 = computeFileSha256(fileRow.content);
     const validSignature = hasValidFileSignature(fileRow.content, normalizedMime);
-    const nameStem = normalizeAttachmentNameStem(effectiveName);
 
     const crossDupRes = await pool.query<{ exists_other: boolean }>(
       `SELECT EXISTS (
@@ -177,15 +172,10 @@ export async function inspectStoredCertificateFiles(params: {
     );
     const sharedAcrossApps = Boolean(crossDupRes.rows[0]?.exists_other);
 
-    const sameHashDupOf = seenHashes.get(sha256) ?? null;
-    const sameStemDupOf = nameStem && nameStem.length >= 5 ? (seenStems.get(nameStem) ?? null) : null;
-    const dupOf = sameHashDupOf || sameStemDupOf;
+    const dupOf = seenHashes.get(sha256) ?? null;
     const isDuplicate = Boolean(dupOf && dupOf !== att.storage_key);
 
     if (!seenHashes.has(sha256)) seenHashes.set(sha256, att.storage_key);
-    if (nameStem && nameStem.length >= 5 && !seenStems.has(nameStem)) {
-      seenStems.set(nameStem, att.storage_key);
-    }
 
     const classified = classifyAttachmentFromFilename(effectiveName, applicationType);
     const flags: string[] = [];

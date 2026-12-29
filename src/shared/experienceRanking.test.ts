@@ -132,9 +132,45 @@ test('uploaded certificates count immediately on submission without AI or manual
   assert.equal(ranked[0].application.id, 'with-uploads');
   assert.equal(ranked[1].application.id, 'text-only');
   assert.equal(ranked[0].countedCertCount, 3);
-  assert.ok(ranked[0].totalScore >= 65, `Expected instant upload score >= 65, got ${ranked[0].totalScore}`);
-  assert.ok(ranked[1].totalScore <= 37, `Expected text-only score <= 37, got ${ranked[1].totalScore}`);
-  assert.ok(ranked[0].leadershipPositions.length > 0);
+  assert.ok(ranked[0].totalScore >= 50, `Expected instant upload score >= 50, got ${ranked[0].totalScore}`);
+  assert.ok(ranked[1].totalScore <= 30, `Expected text-only score <= 30, got ${ranked[1].totalScore}`);
+
+  // Experience-only check: 4 unnamed camera images beat 3 renamed award PDFs even when
+  // the 3-file applicant fills out Personal Statement, motivation answers, and portfolio URL.
+  const fourPhotos = makeApp({
+    id: 'four-photos',
+    experience: '2 MUNs and security team.',
+    attachments: [
+      { ...makeAttachment('p1', 'IMG_1001.jpeg'), size_bytes: 201000 },
+      { ...makeAttachment('p2', 'IMG_1002.jpeg'), size_bytes: 202000 },
+      { ...makeAttachment('p3', 'IMG_1003.jpeg'), size_bytes: 203000 },
+      { ...makeAttachment('p4', 'IMG_1004.jpeg'), size_bytes: 204000 },
+    ],
+  });
+  const threeNamedWithEssays = makeApp({
+    id: 'three-named-essays',
+    experience: '2 MUNs and security team.',
+    statement: 'Secretary General, Best Delegate, Head of Security, 10 MUNs, First Aid certified.',
+    answers: {
+      security_why_team: 'President, 8 MUNs, crowd control, marshal, CPR certified.',
+      portfolio_url: 'https://example.com/portfolio',
+      press_editorial_experience: 'Editor in chief, published 20 articles.',
+    },
+    attachments: [
+      { ...makeAttachment('n1', 'best-delegate.pdf'), size_bytes: 301000 },
+      { ...makeAttachment('n2', 'chair-certificate.pdf'), size_bytes: 302000 },
+      { ...makeAttachment('n3', 'head-of-security.pdf'), size_bytes: 303000 },
+    ],
+  });
+  const expOnlyRank = rankApplicationsByExperience([threeNamedWithEssays, fourPhotos]);
+  assert.equal(expOnlyRank[0].application.id, 'four-photos');
+  assert.equal(expOnlyRank[0].breakdown.uploadedCertificates.score, 56);
+  assert.equal(expOnlyRank[1].breakdown.uploadedCertificates.score, 46);
+  assert.equal(
+    expOnlyRank[0].totalScore - expOnlyRank[1].totalScore,
+    10,
+    'Personal Statement and form answers must not affect experience ranking'
+  );
 });
 
 test('rejected, unreadable, and duplicate uploads score 0 while verified gets a small bonus', () => {
@@ -209,6 +245,36 @@ test('rejected, unreadable, and duplicate uploads score 0 while verified gets a 
     !/duplicate/i.test(cameraResult.experienceSummary),
     'experienceSummary should not mention duplicates'
   );
+
+  // Stale DB is_duplicate=true must be ignored when content_sha256 hashes are distinct,
+  // and 4 uploaded generic images must score higher than 3 uploaded generic images.
+  const a1 = { ...makeAttachment('a1', 'IMG_9019.jpeg'), size_bytes: 207000 };
+  const a2 = { ...makeAttachment('a2', 'IMG_9022.jpeg'), size_bytes: 263000 };
+  const a3 = { ...makeAttachment('a3', 'IMG_8964.png'), size_bytes: 1467000 };
+  const a4 = { ...makeAttachment('a4', 'IMG_8965.jpeg'), size_bytes: 258000 };
+  const fourImgApp = makeApp({
+    id: 'four-imgs',
+    attachments: [a1, a2, a3, a4],
+    certificate_reviews: [
+      makeReview('four-imgs', a1, { content_sha256: 'hash-a1', is_duplicate: false }),
+      makeReview('four-imgs', a2, { content_sha256: 'hash-a2', is_duplicate: true }),
+      makeReview('four-imgs', a3, { content_sha256: 'hash-a3', is_duplicate: false }),
+      makeReview('four-imgs', a4, { content_sha256: 'hash-a4', is_duplicate: true }),
+    ],
+  });
+  const threeImgApp = makeApp({
+    id: 'three-imgs',
+    attachments: [a1, a2, a3],
+    certificate_reviews: [
+      makeReview('three-imgs', a1, { content_sha256: 'hash-b1', is_duplicate: false }),
+      makeReview('three-imgs', a2, { content_sha256: 'hash-b2', is_duplicate: false }),
+      makeReview('three-imgs', a3, { content_sha256: 'hash-b3', is_duplicate: false }),
+    ],
+  });
+  const rankedFourVsThree = rankApplicationsByExperience([threeImgApp, fourImgApp]);
+  assert.equal(rankedFourVsThree[0].application.id, 'four-imgs');
+  assert.equal(rankedFourVsThree[0].countedCertCount, 4);
+  assert.ok(rankedFourVsThree[0].totalScore > rankedFourVsThree[1].totalScore);
 });
 
 test('local binary header checker accepts real PDF/PNG/JPEG and rejects empty or fake files', () => {

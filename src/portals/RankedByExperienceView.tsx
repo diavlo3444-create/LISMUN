@@ -14,10 +14,6 @@ import {
   type ExperienceCategoryScore,
   type RankedApplicantResult,
 } from '../shared/experienceRanking';
-import {
-  formatApplicationAnswersForReview,
-  formatMedicalDisclosureSummary,
-} from '../shared/intake';
 import { formatDepartmentDisplayName } from '../shared/permissions';
 import type { ConferenceApplication } from '../shared/types';
 
@@ -63,7 +59,6 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
   error,
   isAdmin,
   deptSlug,
-  canViewMedical,
   onRefresh,
   onSilentRefresh,
   onOpenFullReview,
@@ -202,8 +197,8 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
         title="Ranked by Experience"
         subtitle={
           rejectedCount > 0
-            ? `Uploaded certificates and written experience are scored automatically on submission (${rejectedCount} rejected applicant${rejectedCount === 1 ? '' : 's'} excluded). Click any applicant to view their score breakdown and full application.`
-            : 'Uploaded certificates and written experience are scored automatically on submission. Click any applicant to view their score breakdown and full application.'
+            ? `Ranked strictly by uploaded certificates and written experience (${rejectedCount} rejected applicant${rejectedCount === 1 ? '' : 's'} excluded). Click any applicant to inspect their experience and files.`
+            : 'Ranked strictly by uploaded certificates and written experience. Click any applicant to inspect their experience and files.'
         }
         actions={
           <button
@@ -233,7 +228,7 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
             label: 'Highest Score',
             value: rankedAll.length > 0 && !rankedAll[0].insufficientInfo ? `${topScore} / 100` : '—',
             accent: 'default',
-            detail: '70 pts proof · 30 pts written',
+            detail: '70 pts certificates · 30 pts written exp',
           },
           {
             label: 'Certificates',
@@ -495,11 +490,6 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
             >
               {(() => {
                 const app = selectedEntry.application;
-                const allowMedical =
-                  canViewMedical && (isAdmin || app.application_type !== 'volunteers');
-                const formattedAnswers = formatApplicationAnswersForReview(app, {
-                  includeMedical: allowMedical,
-                });
                 const categories: ExperienceCategoryScore[] = [
                   selectedEntry.breakdown.uploadedCertificates,
                   selectedEntry.breakdown.leadership,
@@ -620,126 +610,22 @@ export const RankedByExperienceView: React.FC<RankedByExperienceViewProps> = ({
                       </ul>
                     </section>
 
-                    {/* Complete Original Application */}
+                    {/* Previous Experience & Uploaded Certificates */}
                     <section className="space-y-4 border border-[#263D59]/65 bg-[#030914]/70 p-4">
-                      <p className="font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
-                        Complete Original Application
-                      </p>
-
-                      <div className="grid gap-3 text-xs sm:grid-cols-2">
-                        <p>
-                          <span className="font-mono text-[10px] text-[#B89A62] uppercase">
-                            Email:{' '}
-                          </span>
-                          <span>{app.email}</span>
+                      <div className="border border-[#263D59]/50 bg-[#050E1C]/80 p-3.5 text-xs">
+                        <p className="font-mono text-[10px] tracking-[0.14em] text-[#B89A62] uppercase">
+                          Previous Experiences
                         </p>
-                        <p>
-                          <span className="font-mono text-[10px] text-[#B89A62] uppercase">
-                            Phone:{' '}
-                          </span>
-                          <span className="font-mono">{app.phone || 'N/A'}</span>
-                        </p>
-                        <p>
-                          <span className="font-mono text-[10px] text-[#B89A62] uppercase">
-                            {app.application_type === 'security'
-                              ? "Guardian's Phone: "
-                              : 'Emergency Phone: '}
-                          </span>
-                          <span className="font-mono">{app.emergency_phone || 'N/A'}</span>
-                        </p>
-                        <p>
-                          <span className="font-mono text-[10px] text-[#B89A62] uppercase">
-                            Emergency Relationship:{' '}
-                          </span>
-                          <span>{app.emergency_contact_relationship || 'Not specified'}</span>
-                        </p>
-                        <p>
-                          <span className="font-mono text-[10px] text-[#B89A62] uppercase">
-                            Institution:{' '}
-                          </span>
-                          <span>{app.institution || 'N/A'}</span>
-                        </p>
-                        <p>
-                          <span className="font-mono text-[10px] text-[#B89A62] uppercase">
-                            Grade / Age:{' '}
-                          </span>
-                          <span>
-                            {app.grade_or_year || 'N/A'}
-                            {app.age ? ` (Age ${app.age})` : ''}
-                          </span>
-                        </p>
-                        <p>
-                          <span className="font-mono text-[10px] text-[#B89A62] uppercase">
-                            Gender:{' '}
-                          </span>
-                          <span className="capitalize">{app.gender || 'N/A'}</span>
-                        </p>
-                        <p>
-                          <span className="font-mono text-[10px] text-[#B89A62] uppercase">
-                            Submitted:{' '}
-                          </span>
-                          <span className="font-mono">
-                            {app.created_at ? new Date(app.created_at).toLocaleString() : 'N/A'}
-                          </span>
-                        </p>
-                      </div>
-
-                      {allowMedical && (() => {
-                        const medical = formatMedicalDisclosureSummary(app);
-                        return (
-                          <div className="border border-[#DC2626]/45 bg-[#16080D]/80 p-3.5 text-xs">
-                            <p className="font-mono text-[10px] tracking-[0.16em] text-[#FCA5A5] uppercase">
-                              Medical Conditions &amp; Disclosures
-                            </p>
-                            <p className="mt-1.5 break-words whitespace-pre-wrap leading-relaxed text-[#E8E1D2]/85">
-                              {medical.displayText}
-                            </p>
-                          </div>
-                        );
-                      })()}
-
-                      {app.experience && (
-                        <div className="border border-[#263D59]/50 bg-[#050E1C]/80 p-3.5 text-xs">
-                          <p className="font-mono text-[10px] tracking-[0.14em] text-[#B89A62] uppercase">
-                            Previous Experiences
-                          </p>
+                        {app.experience && app.experience.trim() ? (
                           <p className="mt-1 whitespace-pre-wrap leading-relaxed text-[#E8E1D2]/85">
                             {app.experience}
                           </p>
-                        </div>
-                      )}
-
-                      {app.statement && (
-                        <div className="border border-[#263D59]/50 bg-[#050E1C]/80 p-3.5 text-xs">
-                          <p className="font-mono text-[10px] tracking-[0.14em] text-[#B89A62] uppercase">
-                            Personal Statement
+                        ) : (
+                          <p className="mt-1 italic text-[#9EB0C5]">
+                            No written experience provided.
                           </p>
-                          <p className="mt-1 whitespace-pre-wrap leading-relaxed text-[#E8E1D2]/85">
-                            {app.statement}
-                          </p>
-                        </div>
-                      )}
-
-                      {formattedAnswers.length > 0 && (
-                        <div className="space-y-2 border border-[#263D59]/50 bg-[#050E1C]/80 p-3.5 text-xs">
-                          <p className="font-mono text-[10px] tracking-[0.14em] text-[#B89A62] uppercase">
-                            Application Responses ({formattedAnswers.length})
-                          </p>
-                          <div className="divide-y divide-[#263D59]/40">
-                            {formattedAnswers.map((item) => (
-                              <div key={item.id} className="py-2 first:pt-0 last:pb-0">
-                                <p className="font-medium text-[#D5BD8B]">
-                                  {item.numberLabel ? `${item.numberLabel}. ` : ''}
-                                  {item.questionLabel}
-                                </p>
-                                <p className="mt-1 whitespace-pre-wrap leading-relaxed text-[#E8E1D2]/90">
-                                  {item.answerText}
-                                </p>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                        )}
+                      </div>
 
                       {Array.isArray(app.attachments) && app.attachments.length > 0 && (
                         <SecureAttachmentGallery
