@@ -272,6 +272,59 @@ export function resolveRouteSeo(rawPathname: string): RouteSeoMetadata {
     };
   }
 
+  const directTrackSeo: Record<string, { label: string; description: string }> = {
+    '/apply/security': {
+      label: 'Security',
+      description:
+        'Apply directly to the LISMUN Security team in Riyadh, Saudi Arabia for Leadership International School MUN Session I.',
+    },
+    '/apply/press': {
+      label: 'Press',
+      description:
+        'Apply directly to the LISMUN Press team in Riyadh, Saudi Arabia for Leadership International School MUN Session I.',
+    },
+    '/apply/volunteers': {
+      label: 'Volunteers',
+      description:
+        'Apply directly to the LISMUN Volunteers team in Riyadh, Saudi Arabia for Leadership International School MUN Session I.',
+    },
+  };
+  const directSeo = directTrackSeo[pathname];
+  if (directSeo) {
+    const title = `${directSeo.label} Team Application — LISMUN`;
+    const url = `${SITE_URL}${pathname}`;
+    return {
+      pathname,
+      indexable: true,
+      title,
+      description: directSeo.description,
+      canonicalUrl: url,
+      robots: 'index, follow, max-image-preview:large, max-snippet:-1',
+      ogType: 'website',
+      ogImage: DEFAULT_OG_IMAGE_URL,
+      ogImageAlt: `Leadership International School MUN ${directSeo.label} Team Application`,
+      jsonLd: [
+        buildOrganizationSchema(),
+        {
+          '@context': 'https://schema.org',
+          '@type': 'WebPage',
+          '@id': `${url}#webpage`,
+          url,
+          name: title,
+          description: directSeo.description,
+          inLanguage: 'en',
+          isPartOf: { '@id': `${SITE_URL}/#website` },
+          about: { '@id': `${SITE_URL}/#organization` },
+        },
+        buildBreadcrumbSchema([
+          { name: 'Home', itemUrl: `${SITE_URL}/` },
+          { name: 'Organizing Team Applications', itemUrl: `${SITE_URL}/apply` },
+          { name: `${directSeo.label} Application`, itemUrl: url },
+        ]),
+      ],
+    };
+  }
+
   if (pathname === '/privacy') {
     const title = 'Privacy Policy & Data Protection — LISMUN';
     const description =

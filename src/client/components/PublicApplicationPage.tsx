@@ -43,9 +43,14 @@ import {
 } from '../../components/LuxuryOrnaments';
 
 type TeamTrack = 'media' | 'volunteers' | 'press' | 'security';
+export type ShareableTeamTrack = 'security' | 'press' | 'volunteers';
 type ApplicationStage = 1 | 2;
 
 const DRAFT_STORAGE_KEY = 'lismun_application_draft_v2';
+
+function getDraftStorageKey(lockedTrack?: ShareableTeamTrack): string {
+  return lockedTrack ? `${DRAFT_STORAGE_KEY}_${lockedTrack}` : DRAFT_STORAGE_KEY;
+}
 const MAX_CLIENT_FILE_BYTES = 15 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = new Set(['pdf', 'jpg', 'jpeg', 'png']);
 const ALLOWED_MIME = new Set([
@@ -128,10 +133,10 @@ function sanitizeVolunteerDraftAnswers(
   return out;
 }
 
-function readInitialDraft(): Partial<SavedDraftState> {
+function readInitialDraft(lockedTrack?: ShareableTeamTrack): Partial<SavedDraftState> {
   if (typeof window === 'undefined') return {};
   try {
-    const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+    const raw = window.localStorage.getItem(getDraftStorageKey(lockedTrack));
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Partial<SavedDraftState>;
     if (!parsed || typeof parsed !== 'object') return {};
@@ -144,9 +149,14 @@ function readInitialDraft(): Partial<SavedDraftState> {
       parsed.track === 'volunteers' ||
       parsed.track === 'press' ||
       parsed.track === 'security';
+    const parsedTrack: TeamTrack =
+      isValidTrack && parsed.track && parsed.track !== 'media'
+        ? parsed.track
+        : 'press';
+    const resolvedTrack: TeamTrack = lockedTrack ?? parsedTrack;
     return {
       ...parsed,
-      track: isValidTrack && parsed.track !== 'media' ? parsed.track : 'press',
+      track: resolvedTrack,
       answersByTrack: {
         media:
           rawAnswers?.media && typeof rawAnswers.media === 'object'
@@ -162,9 +172,9 @@ function readInitialDraft(): Partial<SavedDraftState> {
             ? { ...rawAnswers.security }
             : {},
       },
-      medHas: parsed.track === 'volunteers' ? false : Boolean(parsed.medHas),
+      medHas: resolvedTrack === 'volunteers' ? false : Boolean(parsed.medHas),
       medDetails:
-        parsed.track === 'volunteers'
+        resolvedTrack === 'volunteers'
           ? ''
           : typeof parsed.medDetails === 'string'
             ? parsed.medDetails
@@ -193,10 +203,15 @@ const INPUT_CLS =
 
 export const PublicApplicationPage: React.FC<{
   embedded?: boolean;
-}> = ({ embedded = false }) => {
+  lockedTrack?: ShareableTeamTrack;
+}> = ({ embedded = false, lockedTrack }) => {
   const workspaceRef = useRef<HTMLDivElement>(null);
   const submittingRef = useRef(false);
-  const initialDraft = useMemo(() => readInitialDraft(), []);
+  const draftStorageKey = getDraftStorageKey(lockedTrack);
+  const initialDraft = useMemo(
+    () => readInitialDraft(lockedTrack),
+    [lockedTrack]
+  );
 
   const scrollWorkspaceIntoView = () => {
     if (typeof window === 'undefined') return;
@@ -249,6 +264,7 @@ export const PublicApplicationPage: React.FC<{
   );
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
   const [settings, setSettings] = useState<Record<string, unknown>>({});
+  const [availabilityLoaded, setAvailabilityLoaded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -260,8 +276,15 @@ export const PublicApplicationPage: React.FC<{
     submittedAt: string;
   } | null>(null);
 
-  // Selected track
-  const [track, setTrack] = useState<TeamTrack>(initialDraft.track ?? 'press');
+  // Selected track (always forced to lockedTrack on direct shareable routes)
+  const [trackState, setTrackState] = useState<TeamTrack>(
+    lockedTrack ?? initialDraft.track ?? 'press'
+  );
+  const track: TeamTrack = lockedTrack ?? trackState;
+  const setTrack = (next: TeamTrack) => {
+    if (lockedTrack) return;
+    setTrackState(next);
+  };
 
   // Shared General Information (Q1–Q10) / Security Personal & Experience (1–8)
   const [applicantName, setApplicantName] = useState(
@@ -363,11 +386,12 @@ export const PublicApplicationPage: React.FC<{
       medDetails: track === 'volunteers' ? '' : medDetails,
     };
     try {
-      window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+      window.localStorage.setItem(draftStorageKey, JSON.stringify(draft));
     } catch {
       // Ignore storage quota errors
     }
   }, [
+    draftStorageKey,
     stage,
     track,
     gender,
@@ -404,6 +428,8 @@ export const PublicApplicationPage: React.FC<{
         setSettings(res.settings || {});
       } catch {
         // Ignore transient poll errors
+      } finally {
+        if (active) setAvailabilityLoaded(true);
       }
     };
     void load();
@@ -472,7 +498,7 @@ export const PublicApplicationPage: React.FC<{
 
   const clearSavedDraft = () => {
     if (typeof window !== 'undefined') {
-      window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+      window.localStorage.removeItem(draftStorageKey);
     }
     setStage(1);
     setGender('');
@@ -757,7 +783,7 @@ export const PublicApplicationPage: React.FC<{
         }
       );
       if (typeof window !== 'undefined') {
-        window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+        window.localStorage.removeItem(draftStorageKey);
       }
       setSuccessReceipt({
         code: res.application_code,
@@ -1034,15 +1060,18 @@ export const PublicApplicationPage: React.FC<{
                 className="mt-2 font-display text-4xl font-semibold tracking-tight text-[#E8E1D2] sm:text-5xl"
                 style={{ textWrap: 'balance' }}
               >
-                LIS MUN Team Member Applications
+                {lockedTrack
+                  ? `${activeTrackMeta.title} Team Application`
+                  : 'LIS MUN Team Member Applications'}
               </h1>
               <p className="mt-1.5 max-w-2xl font-sans text-sm text-[#E8E1D2]/75">
-                Select your department below, complete your profile, and answer
-                the team questions in two streamlined stages.
+                {lockedTrack
+                  ? `Complete your applicant profile and ${activeTrackMeta.title.toLowerCase()} prompts in two streamlined stages.`
+                  : 'Select your department below, complete your profile, and answer the team questions in two streamlined stages.'}
               </p>
             </div>
             <div className="flex items-center gap-3">
-              {!successReceipt && (
+              {!successReceipt && (!lockedTrack || (availabilityLoaded && trackOpen)) && (
                 <button
                   type="button"
                   onClick={clearSavedDraft}
@@ -1138,60 +1167,97 @@ export const PublicApplicationPage: React.FC<{
               </button>
             </div>
           </section>
+        ) : lockedTrack && !availabilityLoaded ? (
+          <section className="atlas-luxury-card p-7 text-center sm:p-10">
+            <p className="font-mono text-xs tracking-[0.18em] text-[#B89A62] uppercase">
+              Checking Availability
+            </p>
+            <p className="mt-2 font-sans text-sm text-[#E8E1D2]/70">
+              Loading {activeTrackMeta.title} application status...
+            </p>
+          </section>
+        ) : lockedTrack && !trackOpen ? (
+          <section
+            role="status"
+            className="atlas-luxury-card border-[#EF4444]/45 p-7 sm:p-10"
+          >
+            <p className="font-mono text-xs tracking-[0.18em] text-[#FCA5A5] uppercase">
+              Applications Closed
+            </p>
+            <h2 className="mt-3 font-display text-3xl font-semibold text-[#E8E1D2] sm:text-4xl">
+              {activeTrackMeta.title} Applications Are Currently Closed
+            </h2>
+            <p className="mt-3 max-w-2xl font-sans text-sm leading-relaxed text-[#E8E1D2]/75">
+              Applications for the LIS MUN {activeTrackMeta.title} team are
+              currently closed by the Secretariat. Please check back later using
+              this same link once applications reopen.
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="border border-[#B89A62]/30 bg-[#040D1B] px-5 py-2.5 font-sans text-xs font-semibold tracking-[0.08em] text-[#E8E1D2]/85 uppercase transition-colors hover:border-[#83B5ED]/60 hover:text-[#E8E1D2]"
+              >
+                Return to Home
+              </button>
+            </div>
+          </section>
         ) : (
           <div className="space-y-6">
-            {/* Top 1-Click Track Selector Strip */}
-            <div
-              role="tablist"
-              aria-label="Select organizing department"
-              className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
-            >
-              {TRACK_CATALOG.map((item) => {
-                const open = isTrackOpen(item.id);
-                const selected = track === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => {
-                      setTrack(item.id);
-                      setErrorMsg('');
-                      setFieldErrors({});
-                    }}
-                    className={`flex flex-col justify-between border p-4 text-left transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B] ${
-                      selected
-                        ? 'border-[#D5BD8B] bg-[#0B1B33]'
-                        : 'border-[#B89A62]/25 bg-[#040D1B]/90 hover:border-[#D5BD8B]/55 hover:bg-[#071426]'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="font-display text-2xl font-medium text-[#E8E1D2]">
-                          {item.title}
-                        </span>
-                        <span
-                          className={`font-mono text-[10.5px] tracking-[0.14em] uppercase ${
-                            open ? 'text-[#86EFAC]' : 'text-[#FCA5A5]'
-                          }`}
-                        >
-                          {open ? 'Open' : 'Paused'}
-                        </span>
+            {/* Top 1-Click Track Selector Strip (hidden on direct shareable links) */}
+            {!lockedTrack && (
+              <div
+                role="tablist"
+                aria-label="Select organizing department"
+                className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+              >
+                {TRACK_CATALOG.map((item) => {
+                  const open = isTrackOpen(item.id);
+                  const selected = track === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => {
+                        setTrack(item.id);
+                        setErrorMsg('');
+                        setFieldErrors({});
+                      }}
+                      className={`flex flex-col justify-between border p-4 text-left transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D5BD8B] ${
+                        selected
+                          ? 'border-[#D5BD8B] bg-[#0B1B33]'
+                          : 'border-[#B89A62]/25 bg-[#040D1B]/90 hover:border-[#D5BD8B]/55 hover:bg-[#071426]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="font-display text-2xl font-medium text-[#E8E1D2]">
+                            {item.title}
+                          </span>
+                          <span
+                            className={`font-mono text-[10.5px] tracking-[0.14em] uppercase ${
+                              open ? 'text-[#86EFAC]' : 'text-[#FCA5A5]'
+                            }`}
+                          >
+                            {open ? 'Open' : 'Paused'}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 font-sans text-xs leading-relaxed text-[#E8E1D2]/70">
+                          {item.tagline}
+                        </p>
                       </div>
-                      <p className="mt-1.5 font-sans text-xs leading-relaxed text-[#E8E1D2]/70">
-                        {item.tagline}
+                      <p className="mt-3 font-mono text-[10.5px] tracking-[0.08em] text-[#83B5ED] tabular-nums">
+                        {item.summaryLabel}
                       </p>
-                    </div>
-                    <p className="mt-3 font-mono text-[10.5px] tracking-[0.08em] text-[#83B5ED] tabular-nums">
-                      {item.summaryLabel}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
-            {!trackOpen && (
+            {!lockedTrack && !trackOpen && (
               <div className="border border-[#EF4444]/50 bg-[#250D12] px-5 py-4 text-xs text-[#FCA5A5]">
                 <p className="font-display text-xl text-[#FCA5A5]">
                   {activeTrackMeta.title} Applications Currently Paused

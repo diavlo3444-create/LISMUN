@@ -876,39 +876,96 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {publicDepts
                   .filter((d) => d.has_public_intake || d.slug === 'dcc')
-                  .map((d) => (
-                    <div
-                      key={d.id}
-                      className="portal-surface flex items-center justify-between gap-4 p-5"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-display text-2xl font-medium text-[#F3EDE0]">{d.name}</p>
-                        <div className="mt-1.5 flex items-center gap-3">
-                          <span className="font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
-                            {d.slug}
-                          </span>
-                          <StatusLabel
-                            status={d.registration_open ? 'Open' : 'Closed'}
-                            tone={d.registration_open ? 'green' : 'red'}
-                          />
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await apiRequest(`/api/departments/${d.slug}/registration`, {
-                            method: 'PATCH',
-                            body: { registration_open: !d.registration_open },
-                          });
-                          addToast(`Toggled ${d.name} registration.`, 'success');
-                          await loadAll();
-                        }}
-                        className={d.registration_open ? 'portal-btn-secondary' : 'portal-btn-primary'}
+                  .map((d) => {
+                    const directPath =
+                      d.slug === 'security'
+                        ? '/apply/security'
+                        : d.slug === 'media_press' || d.slug === 'press'
+                          ? '/apply/press'
+                          : d.slug === 'volunteers'
+                            ? '/apply/volunteers'
+                            : null;
+                    const directLabel =
+                      d.slug === 'media_press' ? 'Press' : d.name;
+
+                    const copyDirectLink = async () => {
+                      if (!directPath) return;
+                      const url = `${window.location.origin}${directPath}`;
+                      try {
+                        if (navigator.clipboard?.writeText) {
+                          await navigator.clipboard.writeText(url);
+                        } else {
+                          const input = document.createElement('textarea');
+                          input.value = url;
+                          input.setAttribute('readonly', '');
+                          input.style.position = 'fixed';
+                          input.style.opacity = '0';
+                          document.body.appendChild(input);
+                          input.select();
+                          document.execCommand('copy');
+                          document.body.removeChild(input);
+                        }
+                        addToast('Application link copied', 'success');
+                      } catch {
+                        addToast('Unable to copy link. Copy it manually.', 'error');
+                      }
+                    };
+
+                    return (
+                      <div
+                        key={d.id}
+                        className="portal-surface flex flex-col justify-between gap-4 p-5"
                       >
-                        {d.registration_open ? 'Close Track' : 'Open Track'}
-                      </button>
-                    </div>
-                  ))}
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="min-w-0">
+                            <p className="font-display text-2xl font-medium text-[#F3EDE0]">{d.name}</p>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                              <span className="font-mono text-[10px] tracking-[0.16em] text-[#B89A62] uppercase">
+                                {d.slug}
+                              </span>
+                              <StatusLabel
+                                status={d.registration_open ? 'Open' : 'Closed'}
+                                tone={d.registration_open ? 'green' : 'red'}
+                              />
+                            </div>
+                            {directPath && (
+                              <p className="mt-2 truncate font-mono text-[11px] text-[#83B5ED]/85">
+                                {directPath}
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await apiRequest(`/api/departments/${d.slug}/registration`, {
+                                method: 'PATCH',
+                                body: { registration_open: !d.registration_open },
+                              });
+                              addToast(`Toggled ${d.name} registration.`, 'success');
+                              await loadAll();
+                            }}
+                            className={`shrink-0 ${d.registration_open ? 'portal-btn-secondary' : 'portal-btn-primary'}`}
+                          >
+                            {d.registration_open ? 'Close Track' : 'Open Track'}
+                          </button>
+                        </div>
+
+                        {directPath && (
+                          <div className="flex items-center justify-end border-t border-[#263D59]/45 pt-3">
+                            <button
+                              type="button"
+                              onClick={() => void copyDirectLink()}
+                              aria-label={`Copy ${directLabel} application link`}
+                              className="portal-btn-secondary min-h-[36px] px-3 py-1.5 text-[11px]"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                              <span>Copy Link</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
               </div>
             </div>
           )}

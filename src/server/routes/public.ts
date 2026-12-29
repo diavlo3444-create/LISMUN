@@ -202,7 +202,14 @@ publicRouter.post('/files/init-upload', requireDbMiddleware, async (req, res, ne
           [deptSlug]
         )
       ).rows[0];
-      if (!dept || !dept.registration_open) {
+      const switchRes = (
+        await pool.query<{ value: unknown }>(
+          `SELECT value FROM settings WHERE key = $1 LIMIT 1`,
+          [`team_${appType}_open`]
+        )
+      ).rows[0];
+      const switchOpen = switchRes ? switchRes.value !== false && switchRes.value !== 'false' : true;
+      if (!dept || !dept.registration_open || !switchOpen) {
         res.status(403).json({
           error: 'REGISTRATION_CLOSED',
           message: 'Applications for this department are currently closed.',

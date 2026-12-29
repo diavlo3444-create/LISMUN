@@ -2699,3 +2699,237 @@ test('Volunteers Q11-Q14 intake isolates Q14 in application_medical, enforces tr
     else process.env.DATABASE_URL = prevDbUrl;
   }
 });
+
+test('shareable direct tracks (security, press, volunteers) enforce open/closed states, reopen cleanly, and resolve track SEO', async () => {
+  const { resolveRouteSeo } = await import('../shared/seo.ts');
+  const { setPoolForTests } = await import('./db/pool.ts');
+  const { resetMigrationCacheForTests } = await import('./db/migrate.ts');
+  const { default: vercelHandler } = await import('../../api/index.ts');
+
+  // 1. SEO metadata for all three direct links (including trailing slash normalization)
+  for (const [path, label] of [
+    ['/apply/security', 'Security'],
+    ['/apply/security/', 'Security'],
+    ['/apply/press', 'Press'],
+    ['/apply/press/', 'Press'],
+    ['/apply/volunteers', 'Volunteers'],
+    ['/apply/volunteers/', 'Volunteers'],
+  ] as const) {
+    const seo = resolveRouteSeo(path);
+    const cleanPath = path.replace(/\/+$/, '');
+    assert.equal(seo.indexable, true);
+    assert.equal(seo.canonicalUrl, `https://lismun.vercel.app${cleanPath}`);
+    assert.match(seo.title, new RegExp(label));
+  }
+
+  // 2. Mock DB for open -> closed -> reopened lifecycle across all three tracks
+  const deptOpen: Record<string, boolean> = {
+    security: true,
+    media_press: true,
+    volunteers: true,
+  };
+  const settingOpen: Record<string, boolean> = {
+    team_security_open: true,
+    team_press_open: true,
+    team_volunteers_open: true,
+  };
+  const savedApps: Array<{ application_type: string; department_slug: string; email: string }> = [];
+
+  const mockPool = {
+    async query(sql: string, params: unknown[] = []) {
+      const q = sql.replace(/\s+/g, ' ').trim();
+      if (q.startsWith('CREATE ') || q.startsWith('ALTER ') || q.startsWith('DROP ') || q.startsWith('BEGIN') || q.startsWith('COMMIT') || q.startsWith('ROLLBACK')) {
+        return { rows: [] };
+      }
+      if (q.startsWith('INSERT INTO schema_migrations') || q.startsWith('INSERT INTO departments') || q.startsWith('INSERT INTO email_templates') || q.startsWith('INSERT INTO settings') || q.startsWith('INSERT INTO rate_limit_events')) {
+        return { rows: [] };
+      }
+      if (q.startsWith('SELECT COUNT(*)::text AS cnt FROM rate_limit_events')) {
+        return { rows: [{ cnt: '0' }] };
+      }
+      if (q.startsWith('SELECT registration_open FROM departments WHERE slug = $1')) {
+        const slug = String(params[0]);
+        return { rows: [{ registration_open: deptOpen[slug] ?? false }] };
+      }
+      if (q.startsWith('SELECT id, registration_open FROM departments WHERE slug = $1')) {
+        const slug = String(params[0]);
+        return { rows: [{ id: `d-${slug}`, registration_open: deptOpen[slug] ?? false }] };
+      }
+      if (q.startsWith('SELECT value FROM settings WHERE key = $1')) {
+        const key = String(params[0]);
+        return { rows: [{ value: settingOpen[key] ?? true }] };
+      }
+      if (q.startsWith('SELECT id FROM applications WHERE lower(application_type) = $1')) {
+        return { rows: [] };
+      }
+      if (q.startsWith('INSERT INTO applications (')) {
+        const row = {
+          id: `app-${savedApps.length + 1}`,
+          application_code: String(params[0]),
+          application_type: String(params[1]),
+          department_slug: String(params[3]),
+          email: String(params[5]),
+          status: 'pending',
+          created_at: new Date().toISOString(),
+        };
+        savedApps.push(row);
+        return { rows: [row] };
+      }
+      return { rows: [] };
+    },
+    async connect() {
+      return {
+        query: (sql: string, params?: unknown[]) => mockPool.query(sql, params),
+        release: () => {},
+      };
+    },
+  };
+
+  const prevDbUrl = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = 'postgres://mock-for-unit-test';
+  setPoolForTests(mockPool as unknown as import('pg').Pool);
+
+  const server = http.createServer((req, res) => {
+    void vercelHandler(req, res);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  try {
+    const addr = server.address();
+    assert.ok(addr && typeof addr === 'object');
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    const payloads = {
+      security: {
+        intake_version: 2,
+        track: 'security',
+        gender: 'male',
+        applicant_name: 'Omar Al-Harbi',
+        email: 'omar.sec@example.com',
+        phone: '+966501112233',
+        phone_country: 'SA',
+        emergency_phone: '+966509998877',
+        emergency_phone_country: 'SA',
+        emergency_contact_relationship: 'Parent / Guardian',
+        institution: 'Leadership International School',
+        grade_or_year: '11th Grade',
+        birth_date: '2009-03-10',
+        experience: 'School event usher.',
+        privacy_policy_accepted: true,
+        terms_accepted: true,
+        answers: {
+          security_why_team: 'I want to help keep every committee room safe and organized for all delegates.',
+          security_high_pressure: 'I stay calm, speak clearly, and escalate to the section head when needed.',
+          security_unsafe_report: 'I document the situation carefully and report immediately to Security leadership.',
+        },
+      },
+      press: {
+        intake_version: 2,
+        track: 'press',
+        gender: 'female',
+        applicant_name: 'Lina Mansour',
+        email: 'lina.press@example.com',
+        phone: '+966502223344',
+        phone_country: 'SA',
+        emergency_phone: '+966508887766',
+        emergency_phone_country: 'SA',
+        emergency_contact_relationship: 'Parent / Guardian',
+        institution: 'Leadership International School',
+        grade_or_year: '12th Grade',
+        birth_date: '2008-08-22',
+        experience: 'School newspaper editor.',
+        privacy_policy_accepted: true,
+        terms_accepted: true,
+        answers: {
+          press_why_join:
+            'I am eager to cover committee debates accurately, interview delegates thoughtfully, and produce timely conference articles that capture every important diplomatic development.',
+          press_editorial_experience: 'Two years editing our school publication.',
+          press_fact_checking: 'Verify quotes with two sources and cross-check dates.',
+          press_availability: 'Available all conference days and orientation.',
+        },
+      },
+      volunteers: {
+        intake_version: 2,
+        track: 'volunteers',
+        gender: 'female',
+        applicant_name: 'Sara Al-Salem',
+        email: 'sara.vol@example.com',
+        phone: '+966503334455',
+        phone_country: 'SA',
+        emergency_phone: '+966507776655',
+        emergency_phone_country: 'SA',
+        emergency_contact_relationship: 'Parent / Guardian',
+        institution: 'Leadership International School',
+        grade_or_year: '10th Grade',
+        birth_date: '2010-01-15',
+        experience: 'Student council volunteer.',
+        privacy_policy_accepted: true,
+        terms_accepted: true,
+        answers: {
+          volunteer_qualifications: 'Reliable, observant, and supportive under tight schedules.',
+          volunteer_pressure_handling: 'Take a breath, prioritize urgent runner requests, and stay polite.',
+          volunteer_active_argument: 'Remain neutral, de-escalate calmly, and alert the chair or head.',
+          volunteer_medical_info: 'None',
+        },
+      },
+    } as const;
+
+    const expectedDept: Record<string, string> = {
+      security: 'security',
+      press: 'media_press',
+      volunteers: 'volunteers',
+    };
+
+    for (const track of ['security', 'press', 'volunteers'] as const) {
+      // Closed via settings switch -> both init-upload and submit return 403
+      settingOpen[`team_${track}_open`] = false;
+      const closedUpload = await fetch(`${baseUrl}/api/public/files/init-upload`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          application_type: track,
+          file_name: 'cert.pdf',
+          mime_type: 'application/pdf',
+          size_bytes: 1024,
+        }),
+      });
+      assert.equal(closedUpload.status, 403);
+
+      const closedSubmit = await fetch(`${baseUrl}/api/public/applications/team`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payloads[track]),
+      });
+      assert.equal(closedSubmit.status, 403);
+
+      // Reopen settings switch but close department -> still 403
+      settingOpen[`team_${track}_open`] = true;
+      deptOpen[expectedDept[track]] = false;
+      const closedDeptSubmit = await fetch(`${baseUrl}/api/public/applications/team`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payloads[track]),
+      });
+      assert.equal(closedDeptSubmit.status, 403);
+
+      // Reopen department -> submission succeeds and saves correct track + department
+      deptOpen[expectedDept[track]] = true;
+      const openSubmit = await fetch(`${baseUrl}/api/public/applications/team`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payloads[track]),
+      });
+      assert.equal(openSubmit.status, 201);
+      const saved = savedApps.find((a) => a.email === payloads[track].email);
+      assert.ok(saved);
+      assert.equal(saved.application_type, track);
+      assert.equal(saved.department_slug, expectedDept[track]);
+    }
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    setPoolForTests(null);
+    resetMigrationCacheForTests();
+    if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDbUrl;
+  }
+});

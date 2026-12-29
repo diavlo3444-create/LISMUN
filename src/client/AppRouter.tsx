@@ -142,14 +142,23 @@ const RouteRenderer: React.FC = () => {
     return <App />;
   }
 
+  const normalizedPath =
+    pathname.length > 1 ? pathname.replace(/\/+$/, '').toLowerCase() : pathname;
+
   return (
     <PortalErrorBoundary resetKey={pathname}>
               {pathname === '/learn' || pathname === '/learn/' ? (
           <MunGuidePage />
         ) : pathname === '/setup' ? (
           <SuperAdminSetupPage />
-        ) : pathname === '/apply' ? (
-          <PublicApplicationPage />
+        ) : normalizedPath === '/apply/security' ? (
+          <PublicApplicationPage key="security" lockedTrack="security" />
+        ) : normalizedPath === '/apply/press' ? (
+          <PublicApplicationPage key="press" lockedTrack="press" />
+        ) : normalizedPath === '/apply/volunteers' ? (
+          <PublicApplicationPage key="volunteers" lockedTrack="volunteers" />
+        ) : normalizedPath === '/apply' ? (
+          <PublicApplicationPage key="all" />
         ) : pathname === '/portal' ? (
           <PortalLoginPage
             title="Unified Account Sign In"
