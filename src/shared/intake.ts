@@ -215,44 +215,33 @@ export const VOLUNTEER_QUESTIONS: readonly IntakeQuestion[] = [
 
 export const PRESS_QUESTIONS: readonly IntakeQuestion[] = [
   {
-    id: 'press_why_join',
-    number: 11,
-    label: 'Why do you want to join the LIS MUN Press Corps?',
-    minWords: 20,
-    kind: 'textarea',
-    hint: 'Minimum 20 words recommended.',
-    placeholder:
-      'Describe your interest in diplomatic journalism, conference reporting, and editorial storytelling...',
-  },
-  {
-    id: 'press_editorial_experience',
+    id: 'press_equipment',
     number: 12,
-    label:
-      'What writing formats, newsroom workflows, or editorial coverage styles are you most comfortable producing?',
+    label: 'What equipment do you use?',
     minWords: 1,
     kind: 'textarea',
+    hint: 'List any cameras or other photography equipment you use, including models where possible.',
     placeholder:
-      'Examples: committee dispatches, delegate interviews, investigative briefings, live breaking updates...',
+      'E.g. Nikon D5300 camera, Sony Cyber-shot, lenses, or other equipment...',
   },
   {
-    id: 'press_fact_checking',
+    id: 'press_upload_device',
     number: 13,
     label:
-      'How do you verify quotes, fact-check resolution claims, and maintain journalistic neutrality under fast conference deadlines?',
+      'Do you have access to a device (e.g. laptop, adapter, or card reader) that allows you to upload footage from your camera to the shared drive?',
     minWords: 1,
-    kind: 'textarea',
-    placeholder:
-      'Explain your verification process, source attribution habits, and editorial balance...',
+    kind: 'yes_no',
+    placeholder: 'Select Yes or No',
   },
   {
-    id: 'press_availability',
+    id: 'press_why_team',
     number: 14,
-    label:
-      'Confirm your availability across orientation, full conference days, and rapid end-of-day editorial deadlines.',
-    minWords: 1,
+    label: 'Why do you want to be part of this Press Team?',
+    minWords: 40,
     kind: 'textarea',
+    hint: 'Minimum 40 words required.',
     placeholder:
-      'Confirm full attendance or describe any scheduling commitments...',
+      'Share your interest in photography, capturing candid moments, developing your skills, and contributing to the LIS MUN Media Team...',
   },
 ] as const;
 
