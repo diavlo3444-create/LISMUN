@@ -215,16 +215,6 @@ export const VOLUNTEER_QUESTIONS: readonly IntakeQuestion[] = [
 
 export const PRESS_QUESTIONS: readonly IntakeQuestion[] = [
   {
-    id: 'press_why_join',
-    number: 11,
-    label: 'Why do you want to join the LIS MUN Press Corps?',
-    minWords: 20,
-    kind: 'textarea',
-    hint: 'Minimum 20 words recommended.',
-    placeholder:
-      'Describe your interest in diplomatic journalism, conference reporting, and editorial storytelling...',
-  },
-  {
     id: 'press_equipment',
     number: 12,
     label: 'What equipment do you use?',
