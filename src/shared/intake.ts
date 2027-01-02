@@ -864,3 +864,61 @@ export function formatMedicalDisclosureSummary(
     displayText: details ? `Yes — ${details}` : 'Yes — Details not provided',
   };
 }
+
+export function extractSearchableMedicalText(
+  app: Pick<ConferenceApplication, 'medical_details' | 'answers'>
+): string {
+  const answers =
+    app.answers && typeof app.answers === 'object' ? app.answers : {};
+  const rawParts = [
+    app.medical_details,
+    answers.media_medical_concerns,
+    answers.volunteer_medical_info,
+    answers.security_allergies_details,
+  ];
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+  for (const raw of rawParts) {
+    if (typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const lower = trimmed.toLowerCase();
+    if (isNAValue(trimmed) || lower === 'no') continue;
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    cleaned.push(trimmed);
+  }
+  return cleaned.join(' · ');
+}
+
+export function applicationMatchesSearch(
+  app: Pick<
+    ConferenceApplication,
+    'applicant_name' | 'email' | 'application_code' | 'medical_details' | 'answers'
+  >,
+  rawQuery: string,
+  options: { includeMedical?: boolean } = {}
+): { matched: boolean; matchedMedical: boolean; medicalText: string } {
+  const q = String(rawQuery ?? '').trim().toLowerCase();
+  if (!q) {
+    return { matched: true, matchedMedical: false, medicalText: '' };
+  }
+  const matchedIdentity =
+    String(app.applicant_name ?? '').toLowerCase().includes(q) ||
+    String(app.email ?? '').toLowerCase().includes(q) ||
+    String(app.application_code ?? '').toLowerCase().includes(q);
+
+  const medicalText = options.includeMedical
+    ? extractSearchableMedicalText(app)
+    : '';
+  const matchedMedical = Boolean(
+    medicalText && medicalText.toLowerCase().includes(q)
+  );
+
+  return {
+    matched: matchedIdentity || matchedMedical,
+    matchedMedical,
+    medicalText,
+  };
+}
+

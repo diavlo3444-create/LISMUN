@@ -22,7 +22,9 @@ import {
   TEAM_MAX_AGE,
   TEAM_MIN_AGE,
   VOLUNTEER_QUESTIONS,
+  applicationMatchesSearch,
   computeAgeFromBirthDate,
+  extractSearchableMedicalText,
   formatApplicationAnswersForReview,
   formatMedicalDisclosureSummary,
   getTeamBirthDateBounds,
@@ -943,5 +945,63 @@ test('Gmail BCC decision drafts: strict status filtering, deduplication, exact s
     assert.ok((u.searchParams.get('bcc') || '').length > 0);
   }
 });
+
+test('Medical condition search matches authorized fields case-insensitively and ignores N/A or unauthorized access', () => {
+  const asthmaApp = {
+    applicant_name: 'Karim Hassan',
+    email: 'karim@example.com',
+    application_code: 'LISMUN-SEC-101',
+    medical_details: 'Mild Asthma — carries inhaler',
+    answers: {},
+  };
+  const mediaDiabetesApp = {
+    applicant_name: 'Sara Ali',
+    email: 'sara@example.com',
+    application_code: 'LISMUN-MED-202',
+    medical_details: null,
+    answers: { media_medical_concerns: 'Type 1 Diabetes' },
+  };
+  const volAllergyApp = {
+    applicant_name: 'Lina Youssef',
+    email: 'lina@example.com',
+    application_code: 'LISMUN-VOL-303',
+    medical_details: null,
+    answers: { volunteer_medical_info: 'Severe peanut allergy' },
+  };
+  const healthyApp = {
+    applicant_name: 'Omar Nabil',
+    email: 'omar@example.com',
+    application_code: 'LISMUN-SEC-404',
+    medical_details: 'None',
+    answers: { media_medical_concerns: 'N/A' },
+  };
+
+  assert.equal(
+    applicationMatchesSearch(asthmaApp, 'asthma', { includeMedical: true }).matched,
+    true
+  );
+  assert.equal(
+    applicationMatchesSearch(asthmaApp, 'asthma', { includeMedical: true }).matchedMedical,
+    true
+  );
+  assert.equal(
+    applicationMatchesSearch(asthmaApp, 'asthma', { includeMedical: false }).matched,
+    false
+  );
+  assert.equal(
+    applicationMatchesSearch(mediaDiabetesApp, 'DIABETES', { includeMedical: true }).matched,
+    true
+  );
+  assert.equal(
+    applicationMatchesSearch(volAllergyApp, 'peanut', { includeMedical: true }).matched,
+    true
+  );
+  assert.equal(extractSearchableMedicalText(healthyApp), '');
+  assert.equal(
+    applicationMatchesSearch(healthyApp, 'none', { includeMedical: true }).matched,
+    false
+  );
+});
+
 
 

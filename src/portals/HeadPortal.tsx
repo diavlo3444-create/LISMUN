@@ -3,6 +3,7 @@ import {
   Award,
   ClipboardCheck,
   QrCode,
+  Search,
   Shield,
 } from 'lucide-react';
 import { apiRequest } from '../client/api';
@@ -27,6 +28,7 @@ import {
 import { LiveQrScannerWorkspace, MyQrPassView } from './ScannerAndPassPages';
 import { RankedByExperienceView } from './RankedByExperienceView';
 import {
+  applicationMatchesSearch,
   formatApplicationAnswersForReview,
   formatMedicalDisclosureSummary,
 } from '../shared/intake';
@@ -108,6 +110,7 @@ export const HeadPortal: React.FC = () => {
   const [activeTab, setActiveTab] = useState(isCoHead ? 'my_qr' : 'registrations');
   const [apps, setApps] = useState<ConferenceApplication[]>([]);
   const [applicantStatusTab, setApplicantStatusTab] = useState<'pending' | 'accepted' | 'rejected' | 'waitlisted'>('pending');
+  const [headSearch, setHeadSearch] = useState('');
   const [headNotes, setHeadNotes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [appsError, setAppsError] = useState<string | null>(null);
@@ -178,13 +181,20 @@ export const HeadPortal: React.FC = () => {
   const recAcceptCount = apps.filter((a) => a.head_recommendation === 'recommend_accept').length;
   const recRejectCount = apps.filter((a) => a.head_recommendation === 'recommend_reject').length;
   const unreviewedCount = apps.length - recAcceptCount - recRejectCount;
+  const headSearchFilteredApps = headSearch.trim()
+    ? apps.filter((a) =>
+        applicationMatchesSearch(a, headSearch, {
+          includeMedical: canViewMedical && a.application_type !== 'volunteers',
+        }).matched
+      )
+    : apps;
   const statusTabs = [
-    { id: 'pending' as const, label: 'Pending', count: apps.filter((a) => ['pending', 'received', 'under_review'].includes(a.status)).length },
-    { id: 'accepted' as const, label: 'Accepted', count: apps.filter((a) => a.status === 'accepted').length },
-    { id: 'rejected' as const, label: 'Rejected', count: apps.filter((a) => a.status === 'rejected').length },
-    { id: 'waitlisted' as const, label: 'Waitlisted', count: apps.filter((a) => a.status === 'waitlisted').length },
+    { id: 'pending' as const, label: 'Pending', count: headSearchFilteredApps.filter((a) => ['pending', 'received', 'under_review'].includes(a.status)).length },
+    { id: 'accepted' as const, label: 'Accepted', count: headSearchFilteredApps.filter((a) => a.status === 'accepted').length },
+    { id: 'rejected' as const, label: 'Rejected', count: headSearchFilteredApps.filter((a) => a.status === 'rejected').length },
+    { id: 'waitlisted' as const, label: 'Waitlisted', count: headSearchFilteredApps.filter((a) => a.status === 'waitlisted').length },
   ];
-  const headFilteredApps = apps.filter((a) => applicantStatusTab === 'pending'
+  const headFilteredApps = headSearchFilteredApps.filter((a) => applicantStatusTab === 'pending'
     ? ['pending', 'received', 'under_review'].includes(a.status)
     : a.status === applicantStatusTab);
 
@@ -257,6 +267,22 @@ export const HeadPortal: React.FC = () => {
             }
           />
 
+          <div className="portal-surface p-4">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#B89A62]/75" />
+              <input
+                value={headSearch}
+                onChange={(e) => setHeadSearch(e.target.value)}
+                placeholder={
+                  canViewMedical && deptSlug !== 'volunteers'
+                    ? 'Search name, email, code, or medical condition...'
+                    : 'Search applicant name, email, code...'
+                }
+                className="portal-input pl-9"
+              />
+            </div>
+          </div>
+
           <div className="flex flex-wrap gap-2 border-b border-[#263D59]/50 pb-3">
             {statusTabs.map((tab) => (
               <button
@@ -291,6 +317,15 @@ export const HeadPortal: React.FC = () => {
                       <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[#D5BD8B]">
                         {a.application_code} · {a.email} · {a.institution}
                       </p>
+                      {canViewMedical && a.application_type !== 'volunteers' && headSearch.trim() && (() => {
+                        const medMatch = applicationMatchesSearch(a, headSearch, { includeMedical: true });
+                        if (!medMatch.matchedMedical) return null;
+                        return (
+                          <p className="mt-1.5 inline-block border border-[#DC2626]/40 bg-[#16080D]/80 px-2 py-0.5 text-[11px] text-[#FCA5A5]">
+                            Medical match: {medMatch.medicalText}
+                          </p>
+                        );
+                      })()}
                     </div>
                     <div className="flex flex-col items-end gap-1">
                       <StatusLabel status={a.status} />

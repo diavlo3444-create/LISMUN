@@ -52,6 +52,7 @@ import { AccountManagementPanel } from './AccountManagementPanel';
 import { RankedByExperienceView } from './RankedByExperienceView';
 import {
   VOLUNTEER_QUESTIONS,
+  applicationMatchesSearch,
   formatApplicationAnswersForReview,
   isNewVolunteerApplication,
 } from '../shared/intake';
@@ -143,6 +144,8 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
   const { addToast } = useToast();
 
   const isSuper = effectiveActor?.role === 'super_admin';
+  const canViewMedical =
+    isSuper || hasPermission(effectiveActor, 'applications.view_confidential', departments);
   const [activeTab, setActiveTab] = useState('overview');
   const [ebSignupSearch, setEbSignupSearch] = useState('');
   const [ebSignupLoadError, setEbSignupLoadError] = useState<string | null>(null);
@@ -540,15 +543,11 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
     if (appFilterStatus === 'pending' && !['pending', 'received', 'under_review'].includes(a.status)) return false;
     if (appFilterStatus !== 'all' && appFilterStatus !== 'pending' && a.status !== appFilterStatus) return false;
     if (appFilterType !== 'all' && a.application_type !== appFilterType) return false;
-    if (appSearch) {
-      const q = appSearch.toLowerCase();
-      if (
-        !String(a.applicant_name ?? '').toLowerCase().includes(q) &&
-        !String(a.email ?? '').toLowerCase().includes(q) &&
-        !String(a.application_code ?? '').toLowerCase().includes(q)
-      ) {
-        return false;
-      }
+    if (appSearch.trim()) {
+      const match = applicationMatchesSearch(a, appSearch, {
+        includeMedical: canViewMedical,
+      });
+      if (!match.matched) return false;
     }
     return true;
   });
@@ -711,7 +710,11 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                   <div className="relative">
                     <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#B89A62]/75" />
                     <input
-                      placeholder="Search applicant name, email, code..."
+                      placeholder={
+                        canViewMedical
+                          ? 'Search name, email, code, or medical condition...'
+                          : 'Search applicant name, email, code...'
+                      }
                       value={appSearch}
                       onChange={(e) => setAppSearch(e.target.value)}
                       className="portal-input pl-9"
@@ -785,6 +788,20 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
                                 <span>Confidential Medical Flag</span>
                               </p>
                             )}
+                            {(() => {
+                              if (activeTab !== 'applications' || !canViewMedical || !appSearch.trim()) {
+                                return null;
+                              }
+                              const medMatch = applicationMatchesSearch(a, appSearch, {
+                                includeMedical: true,
+                              });
+                              if (!medMatch.matchedMedical) return null;
+                              return (
+                                <p className="mt-1 line-clamp-2 max-w-md border border-[#DC2626]/40 bg-[#16080D]/80 px-2 py-0.5 text-[11px] text-[#FCA5A5]">
+                                  Medical match: {medMatch.medicalText}
+                                </p>
+                              );
+                            })()}
                           </td>
                           <td className="px-4 py-3">
                             <StatusLabel
@@ -882,9 +899,7 @@ export const AdminPortal: React.FC<{ isSuperAdminRoute: boolean }> = ({
               apps={apps}
               loading={loading}
               isAdmin={true}
-              canViewMedical={
-                isSuper || hasPermission(effectiveActor, 'applications.view_confidential', departments)
-              }
+              canViewMedical={canViewMedical}
               canReviewCertificates={true}
               onRefresh={loadAll}
               onSilentRefresh={refreshAppsSilent}
